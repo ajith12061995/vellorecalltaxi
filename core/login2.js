@@ -214,6 +214,9 @@ const VCTLOGIN = (() => {
 
   // opts: app 'customer'|'driver', go(html,bind), lang(), setLang(l), setPhone(p), phone, toast(m), cl() → CL or null,
   //       title [ta,en], sub [ta,en], header html, below(L) / extra(L) html + bind(), office, joinUrl, waOtp(phone) | null, done(user, phone)
-  function start(opts) { O = opts; phone = strip(opts.phone || ''); if (!okPhone(phone)) phone = ''; verifying = false; sending = false; phoneScreen(opts.autoHint !== false) }
+  // Wake the server's loginCheck while the person is still picking a number: a cold function took several seconds of
+  // the 8 s spinner (owner's 29 Nov recording). An empty phone is answered at once ("invalid-phone"): no OTP, no rate count.
+  function warm() { try { const c = cl(); if (c && c.call) c.call('loginCheck', { phone: '', app: O.app }).catch(() => { }) } catch (e) { } }
+  function start(opts) { O = opts; phone = strip(opts.phone || ''); if (!okPhone(phone)) phone = ''; verifying = false; sending = false; warm(); phoneScreen(opts.autoHint !== false) }
   return { start, marks: () => ({ ...marks }), mark, native: () => !!nat(), _strip: strip, _mask: mask, stop: off };
 })();

@@ -25,6 +25,7 @@ async def main():
         await cf.evaluate(STUB,'+91 99999 00011');await cf.evaluate("S.lang='en';login()");await pg.wait_for_timeout(1500)
         n=await cf.evaluate("({h:NAT.hints,s:NAT.sends,v:window.NATVID||(parent.NATVID)})")
         lc=await pg.evaluate("window.LCHK||[]")
+        check('login screen wakes the server check at once (empty phone: no OTP, no rate count)',any(x['p10']=='' for x in lc),lc[:2])
         check('number popup opened by itself; picked number sent at once (server check first, device id)',n['h']==1 and n['s']==[{'phone':'9999900011','resend':False}] and lc and lc[-1]['p10']=='9999900011' and lc[-1]['app']=='customer' and len(lc[-1]['dev'])==16,(n,lc[-1:]))
         t=' '.join((await C.locator('body').inner_text()).split())
         check('OTP screen: "Enter verification code — Sent to 99XXXXXX11", resend countdown, no Next/Verify button','Enter verification code' in t and 'Sent to 99XXXXXX11' in t and 'Resend in' in t and await C.locator('#go').count()==0,t[:200])
