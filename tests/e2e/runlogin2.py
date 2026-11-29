@@ -63,6 +63,19 @@ async def main():
         # ---------- Google's popup with a wrong country code ("+44" + SIM number saved as 91…)
         await cf.evaluate("CL.logout();S.logged=false;save()");await cf.evaluate(STUB,'+44919999900015');await cf.evaluate("login()");await pg.wait_for_timeout(1000)
         check('popup "+44919999900015" → OTP to 9999900015',await cf.evaluate("NAT.sends.length&&NAT.sends[0].phone")=='9999900015')
+        # ---------- Android "Allow" popup (SmsOtp, User Consent): started before the native send, its code signs in
+        await cf.evaluate("CL.logout();S.logged=false;save()");await cf.evaluate(STUB,'+919999900016')
+        await cf.evaluate("""()=>{NAT.sms=[];window.Capacitor.nativePromise=(pl,m,o)=>{NAT.sms.push(pl+'.'+m+':'+NAT.sends.length);
+          return pl==='SmsOtp'&&m==='start'?new Promise(r=>setTimeout(()=>r({code:'123456'}),900)):Promise.resolve({})}}""")
+        await cf.evaluate("login()");await pg.wait_for_timeout(3000)
+        sm=await cf.evaluate("NAT.sms")
+        check('Allow popup started BEFORE the SMS send, its code fills the boxes and signs in',sm[:1]==['SmsOtp.start:0'] and await cf.evaluate("S.logged===true") and 'otp-autofilled' in await cf.evaluate("VCTLOGIN.marks()"),sm)
+        await cf.evaluate("CL.logout();S.logged=false;save()");await cf.evaluate(STUB,'+919999900017')
+        await cf.evaluate("""()=>{NAT.sms=[];window.Capacitor.nativePromise=(pl,m)=>{NAT.sms.push(pl+'.'+m);return pl==='SmsOtp'&&m==='start'?new Promise(()=>{}):Promise.resolve({})};
+          window.Capacitor.Plugins.VctAuth.send=()=>Promise.reject({code:'too-many-requests'})}""")
+        await cf.evaluate("login()");await pg.wait_for_timeout(1500)
+        check('send failed → Allow popup stopped, error shown',await cf.evaluate("NAT.sms")==['SmsOtp.start','SmsOtp.stop'] and 'Too many attempts' in await C.locator('body').inner_text(),await cf.evaluate("NAT.sms"))
+        await cf.evaluate("CL.logout();S.logged=false;save()")
         # ---------- rate limit: 5 OTPs an hour
         await cf.evaluate("CL.logout();S.logged=false;save()");await pg.evaluate("window.MOCK_RATE=true;window.OTPRATE={'+919999900014':[Date.now()-1e3,Date.now()-2e3,Date.now()-3e3,Date.now()-4e3,Date.now()-5e3]}")
         await cf.evaluate(STUB,'+919999900014');await cf.evaluate("login()");await pg.wait_for_timeout(1000)

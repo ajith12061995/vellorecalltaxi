@@ -18,7 +18,11 @@ async def main():
         pg=await ctx.new_page();errs=[];pg.on('pageerror',lambda e:errs.append(str(e)))
         await pg.goto(B+'harness_x.html');await pg.wait_for_timeout(2500)
         C=pg.frame_locator('#c');cf=pg.frame(url=B+'c2.html');D=pg.frame_locator('#d');df=pg.frame(url=B+'d2.html')
-        await pg.evaluate("window.MOCK_WA=true")
+        # WhatsApp OTP is off in the live code (WA_OTP=false) until Meta allows the template: off → straight to SMS, no WhatsApp call
+        await pg.evaluate("window.MOCK_WA=true;window.WAOTP=[]");await cf.evaluate(STUB,'+919999900029');await cf.evaluate("S.lang='en';login()");await pg.wait_for_timeout(1500)
+        check('switch off: no WhatsApp call, SMS sent',len(await pg.evaluate("window.WAOTP||[]"))==0 and await cf.evaluate("NAT.sends.length")==1)
+        await cf.evaluate("CL.logout();S.logged=false;save()")
+        await cf.evaluate("window.VCT_WA_OTP=true");await df.evaluate("window.VCT_WA_OTP=true")
         await cf.evaluate(STUB,'+919999900021');await cf.evaluate("S.lang='en';login()");await pg.wait_for_timeout(1500)
         w=await pg.evaluate("window.WAOTP||[]");t=' '.join((await C.locator('body').inner_text()).split())
         check('number picked → code sent on WhatsApp, no SMS',len(w)==1 and w[0]['phone']=='9999900021' and w[0]['app']=='customer' and await cf.evaluate("NAT.sends.length")==0,w)
