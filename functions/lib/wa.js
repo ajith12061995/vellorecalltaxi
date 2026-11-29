@@ -158,7 +158,7 @@ const newer = (oldS, newS) => (RANK[newS] ?? -1) > (RANK[oldS] ?? -1);
 // one-tap / zero-tap button that hands the code to our Android apps. The code goes in the body and the button.
 function waOtp(phone, code, lang) {
   const to = String(phone).replace(/\D/g, '');
-  return { messaging_product: 'whatsapp', to, type: 'template', template: { name: 'vct_otp', language: { code: lang === 'ta' ? 'ta' : 'en' },
+  return { messaging_product: 'whatsapp', to, type: 'template', template: { name: 'vct_otp', language: { code: 'en' },   // Meta's authentication text; Tamil can be added once a 'ta' version is approved
     components: [{ type: 'body', parameters: [{ type: 'text', text: String(code) }] },
       { type: 'button', sub_type: 'url', index: '0', parameters: [{ type: 'text', text: String(code) }] }] } };
 }
