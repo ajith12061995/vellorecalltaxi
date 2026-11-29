@@ -66,7 +66,11 @@ public class SmsOtpPlugin extends Plugin {
                 app.velloretaxi.auth.DiagLog.add(context, "consent.broadcast");
                 Bundle extras = intent.getExtras();
                 Status status = extras == null ? null : (Status) extras.get(SmsRetriever.EXTRA_STATUS);
-                if (status == null || status.getStatusCode() != CommonStatusCodes.SUCCESS) { finish(null); return; }   // TIMEOUT etc.
+                if (status == null || status.getStatusCode() != CommonStatusCodes.SUCCESS) {   // TIMEOUT etc.
+                    app.velloretaxi.auth.DiagLog.add(context, "consent.not-success status=" + (status == null ? "null" : status.getStatusCode() + " " + status.getStatusMessage())
+                        + " keys=" + (extras == null ? "-" : extras.keySet()));
+                    finish(null); return;
+                }
                 Intent consent = extras.getParcelable(SmsRetriever.EXTRA_CONSENT_INTENT);
                 app.velloretaxi.auth.DiagLog.add(context, "consent.intent present=" + (consent != null) + " flags=0x" + (consent == null ? "-" : Integer.toHexString(consent.getFlags()))
                     + " pending=" + (pending != null));

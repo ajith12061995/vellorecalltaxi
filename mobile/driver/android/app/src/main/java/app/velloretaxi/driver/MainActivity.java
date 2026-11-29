@@ -64,6 +64,7 @@ public class MainActivity extends BridgeActivity {
         app.velloretaxi.auth.DiagLog.add(this, "act.create restored=" + (savedInstanceState != null) + " bg=" + (getIntent() != null && getIntent().getBooleanExtra(DutyService.EXTRA_BG, false))
             + " dutyOn=" + DutyService.isOn(this) + " sdk=" + android.os.Build.VERSION.SDK_INT + " " + android.os.Build.MANUFACTURER + " " + android.os.Build.MODEL);
         app.velloretaxi.auth.DiagLog.exitReasons(this);
+        app.velloretaxi.auth.DiagLog.installCrashHook(this);
         super.onCreate(savedInstanceState);
         readIntent(getIntent());
         InAppUpdate.check(this, true);   // 1.0.22: a newer version on Google Play → its Update screen at once

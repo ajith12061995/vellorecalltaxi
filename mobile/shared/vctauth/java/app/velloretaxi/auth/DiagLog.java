@@ -74,6 +74,22 @@ public final class DiagLog {
         try { return String.valueOf(ApplicationExitInfo.class.getMethod("getSubReason").invoke(x)); } catch (Exception e) { return "?"; }
     }
 
+    /** 1.0.35: a Java crash (exit reason 4 on the owner's phone) is written here with its full stack trace before the app dies */
+    private static boolean crashHook = false;
+    public static synchronized void installCrashHook(Context c) {
+        if (crashHook) return; crashHook = true;
+        if (c != null && app == null) app = c.getApplicationContext();
+        final Thread.UncaughtExceptionHandler prev = Thread.getDefaultUncaughtExceptionHandler();
+        Thread.setDefaultUncaughtExceptionHandler((t, e) -> {
+            try {
+                java.io.StringWriter sw = new java.io.StringWriter(); e.printStackTrace(new java.io.PrintWriter(sw));
+                String tr = sw.toString(); if (tr.length() > 6000) tr = tr.substring(0, 6000);
+                add(null, "CRASH thread=" + t.getName() + " " + tr.replace('\n', '|').replace('\t', ' '));
+            } catch (Throwable ignored) { }
+            if (prev != null) prev.uncaughtException(t, e);
+        });
+    }
+
     public static synchronized void clear(Context c) {
         try { new File(c.getApplicationContext().getFilesDir(), FILE).delete(); } catch (Exception ignored) { }
     }
