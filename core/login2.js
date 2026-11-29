@@ -36,6 +36,14 @@ const VCTLOGIN = (() => {
   function off() { listeners.forEach(h => { try { h.remove() } catch (e) { } }); listeners = []; clearInterval(timer); timer = null; busy(false) }
   function err(m) { const e = document.getElementById('e'); if (e) e.textContent = m || '' }
   const cl = () => O.cl();
+  /* An OTP on its way, kept for 5 minutes: some phones (owner's 29 Nov recording) push the app behind the home screen when
+     the "Allow" popup opens and then reload it, which lost the OTP screen. The reloaded page comes back to it. */
+  const PEND = 'vct-otp-pend', PEND_MS = 5 * 60e3;
+  const pend = {
+    save(p, vid) { ls.set(PEND, JSON.stringify({ app: O.app, phone: p, vid, at: Date.now() })) },
+    get() { try { const x = JSON.parse(ls.get(PEND) || 'null'); return x && x.app === O.app && x.vid && okPhone(x.phone) && Date.now() - x.at < PEND_MS && Date.now() >= x.at ? x : null } catch (e) { return null } },
+    del() { ls.del(PEND) }
+  };
 
   /* ---------- 1. phone ---------- */
   function phoneScreen(autoHint) {
@@ -97,7 +105,7 @@ const VCTLOGIN = (() => {
           let r;
           try { r = await n.send({ phone: p, resend: !!resend }) } catch (e) { if (window.VCTOTP) VCTOTP.stop(); throw e }
           mark('otp-sent');
-          if (r && r.vid) cl().nativeVid(r.vid);
+          if (r && r.vid) { cl().nativeVid(r.vid); pend.save(p, r.vid) }
           if (r && r.instant) { if (window.VCTOTP) VCTOTP.stop() }
           else if (consent) consent.then(c => { if (c) { mark('otp-autofilled'); fillCode(c) } });
         } else {
@@ -148,7 +156,7 @@ const VCTLOGIN = (() => {
       <div class="l2rs" id="rs"></div>${mode === 'wa' ? `<button class="btn ghost" id="l2sms" style="margin-top:6px">${L('WhatsApp இல்லையா? SMS-ல அனுப்பு', 'No WhatsApp? Send by SMS')}</button>` : ''}${O.waOtp ? `<button class="btn ghost" id="l2wa">${L('WhatsApp-ல அனுப்பு', 'Send via WhatsApp')}</button>` : ''}</div></section>`, () => {
       const ins = [...document.querySelectorAll('#l2otp input')];
       box = VCTOTP.bind(ins, n6, code => verify(code), () => err(''));
-      document.getElementById('bk').onclick = document.getElementById('ch').onclick = () => { if (window.VCTOTP) VCTOTP.stop(); phoneScreen(false) };
+      document.getElementById('bk').onclick = document.getElementById('ch').onclick = () => { if (window.VCTOTP) VCTOTP.stop(); pend.del(); phoneScreen(false) };
       const wa = document.getElementById('l2wa'); if (wa) wa.onclick = () => O.waOtp(phone);
       const sm = document.getElementById('l2sms'); if (sm) sm.onclick = () => { if (window.VCTOTP) VCTOTP.stop(); submit(phone, false, 'sms') };
       if (mode === 'wa') { const pasteOn = () => { if (document.visibilityState === 'visible' && nat() && nat().clip) nat().clip().then(r => { const c = String(r && r.text || '').match(/\b\d{6}\b/); if (c) fillCode(c[0]) }).catch(() => { }) }; document.addEventListener('visibilitychange', pasteOn); listeners.push({ remove: () => document.removeEventListener('visibilitychange', pasteOn) }) }
@@ -206,7 +214,7 @@ const VCTLOGIN = (() => {
     catch (e) { busy(false); verifying = false; err(L('தானா login ஆகலை. SMS-ல வந்த OTP-ஐ போடுங்க', 'Automatic sign-in failed. Enter the OTP from the SMS')) }
   }
   function done(u) {
-    mark('verified'); ls.del('vct-otplock-' + phone);
+    mark('verified'); ls.del('vct-otplock-' + phone); pend.del();
     const n = nat(); if (n) n.signOut().catch(() => { });   // the page keeps its own session
     off(); verifying = false;
     Promise.resolve(O.done(u, phone)).then(() => mark('home-ready'));
@@ -217,6 +225,18 @@ const VCTLOGIN = (() => {
   // Wake the server's loginCheck while the person is still picking a number: a cold function took several seconds of
   // the 8 s spinner (owner's 29 Nov recording). An empty phone is answered at once ("invalid-phone"): no OTP, no rate count.
   function warm() { try { const c = cl(); if (c && c.call) c.call('loginCheck', { phone: '', app: O.app }).catch(() => { }) } catch (e) { } }
-  function start(opts) { O = opts; phone = strip(opts.phone || ''); if (!okPhone(phone)) phone = ''; verifying = false; sending = false; warm(); phoneScreen(opts.autoHint !== false) }
+  function start(opts) {
+    O = opts; phone = strip(opts.phone || ''); if (!okPhone(phone)) phone = ''; verifying = false; sending = false;
+    const pd = nat() && cl() ? pend.get() : null;
+    if (pd) {   // the app was reloaded while an OTP was on its way: straight back to the code screen with the same request
+      phone = pd.phone; mode = 'sms'; cl().nativeVid(pd.vid); mark('otp-resumed'); otpScreen();
+      if (window.VCTOTP) VCTOTP.last().then(c => {
+        if (c) { mark('otp-autofilled'); fillCode(c) }
+        else { const consent = VCTOTP.native(); if (consent) consent.then(x => { if (x) { mark('otp-autofilled'); fillCode(x) } }) }   // the SMS may not have come yet
+      });
+      return;
+    }
+    pend.del(); warm(); phoneScreen(opts.autoHint !== false)
+  }
   return { start, marks: () => ({ ...marks }), mark, native: () => !!nat(), _strip: strip, _mask: mask, stop: off };
 })();

@@ -31,5 +31,8 @@
     try{if(!(C&&C.isNativePlatform&&C.isNativePlatform()&&typeof C.nativePromise==='function'))return null}catch(e){return null}
     return C.nativePromise('SmsOtp','start',{}).then(r=>{const m=r&&typeof r.code==='string'?r.code.match(/^\d{6}$/):null;return m?m[0]:null}).catch(()=>null)}
   function stop(){const C=window.Capacitor;try{if(C&&C.isNativePlatform&&C.isNativePlatform()&&typeof C.nativePromise==='function')C.nativePromise('SmsOtp','stop',{}).catch(()=>{})}catch(e){}}
-  window.VCTOTP={bind,fill,code,digits,native:nat,stop};
+  // 1.0.32: the code from an "Allow" that came back after Android had reloaded the app (the page that asked was gone)
+  function last(){const C=window.Capacitor;try{if(!(C&&C.isNativePlatform&&C.isNativePlatform()&&typeof C.nativePromise==='function'))return Promise.resolve(null)}catch(e){return Promise.resolve(null)}
+    return C.nativePromise('SmsOtp','last',{}).then(r=>{const m=r&&typeof r.code==='string'?r.code.match(/^\d{6}$/):null;return m?m[0]:null}).catch(()=>null)}
+  window.VCTOTP={bind,fill,code,digits,native:nat,stop,last};
 })();

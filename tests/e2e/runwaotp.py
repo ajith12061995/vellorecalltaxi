@@ -8,7 +8,7 @@ from playwright.async_api import async_playwright
 B='http://localhost:8765/tests/e2e/out/'
 res=[]
 def check(n,c,i=''):res.append(bool(c));print(('PASS ' if c else 'FAIL ')+n,i)
-STUB="""(ph)=>{window.NAT={hints:0,sends:[],ls:{},clip:''};window.Capacitor={isNativePlatform:()=>true,isPluginAvailable:n=>n==='VctAuth',Plugins:{VctAuth:{
+STUB="""(ph)=>{localStorage.removeItem('vct-otp-pend');window.NAT={hints:0,sends:[],ls:{},clip:''};window.Capacitor={isNativePlatform:()=>true,isPluginAvailable:n=>n==='VctAuth',Plugins:{VctAuth:{
   hint:()=>{NAT.hints++;return Promise.resolve({phone:ph})},send:o=>{NAT.sends.push(o);return Promise.resolve({vid:'vid-'+o.phone})},
   addListener:(e,cb)=>{NAT.ls[e]=cb;return Promise.resolve({remove:()=>{}})},clip:()=>Promise.resolve({text:NAT.clip}),
   signOut:()=>Promise.resolve(),appCheck:()=>Promise.reject('x')}}}}"""

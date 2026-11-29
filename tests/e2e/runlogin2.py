@@ -9,7 +9,7 @@ from playwright.async_api import async_playwright
 B='http://localhost:8765/tests/e2e/out/'
 res=[]
 def check(n,c,i=''):res.append(bool(c));print(('PASS ' if c else 'FAIL ')+n,i)
-STUB="""(ph,mode)=>{window.NAT={hints:0,sends:[],ls:{},mode};window.Capacitor={isNativePlatform:()=>true,isPluginAvailable:n=>n==='VctAuth',Plugins:{VctAuth:{
+STUB="""(ph,mode)=>{localStorage.removeItem('vct-otp-pend');window.NAT={hints:0,sends:[],ls:{},mode};window.Capacitor={isNativePlatform:()=>true,isPluginAvailable:n=>n==='VctAuth',Plugins:{VctAuth:{
   hint:()=>{NAT.hints++;NAT.hintAt=Date.now();return Promise.resolve(NAT.mode==='cancel'?{cancelled:true}:{phone:ph})},
   send:o=>{NAT.sends.push(o);return Promise.resolve(NAT.mode==='instant'?{instant:true}:{vid:'vid-'+o.phone})},
   addListener:(e,cb)=>{NAT.ls[e]=cb;return Promise.resolve({remove:()=>{if(NAT.ls[e]===cb)delete NAT.ls[e]}})},
@@ -77,6 +77,21 @@ async def main():
         await cf.evaluate("login()");await pg.wait_for_timeout(1500)
         check('send failed → Allow popup stopped, error shown',await cf.evaluate("NAT.sms")==['SmsOtp.start','SmsOtp.stop'] and 'Too many attempts' in await C.locator('body').inner_text(),await cf.evaluate("NAT.sms"))
         await cf.evaluate("CL.logout();S.logged=false;save()")
+        # ---------- the phone reloaded the app while the Allow popup was open (owner's 29 Nov recording): back to the code screen
+        await cf.evaluate("CL.logout();S.logged=false;save()");await cf.evaluate(STUB,'+919999900018')
+        await cf.evaluate("""()=>{NAT.sms=[];window.Capacitor.nativePromise=(pl,m)=>{NAT.sms.push(pl+'.'+m);
+          return pl==='SmsOtp'&&m==='start'?new Promise(()=>{}):pl==='SmsOtp'&&m==='last'?Promise.resolve({code:'123456'}):Promise.resolve({})}}""")
+        await cf.evaluate("login()");await pg.wait_for_timeout(1500)
+        pdx=await cf.evaluate("JSON.parse(localStorage.getItem('vct-otp-pend')||'null')")
+        check('OTP on its way is kept (phone, request id) while the code screen is open',pdx and pdx['phone']=='9999900018' and pdx['vid']=='vid-9999900018',pdx)
+        await cf.evaluate("NAT.sends=[];login()");await pg.wait_for_timeout(2000)   # the "reloaded" page starts the login again
+        check('reloaded page: no new SMS, code from the earlier Allow fills in and signs in, nothing kept afterwards',await cf.evaluate("NAT.sends.length")==0 and 'SmsOtp.last' in await cf.evaluate("NAT.sms") and await cf.evaluate("S.logged===true") and 'otp-resumed' in await cf.evaluate("VCTLOGIN.marks()") and await cf.evaluate("localStorage.getItem('vct-otp-pend')") is None,await cf.evaluate("NAT.sms"))
+        await cf.evaluate("CL.logout();S.logged=false;save()");await cf.evaluate(STUB,'+919999900018')
+        await cf.evaluate("localStorage.setItem('vct-otp-pend',JSON.stringify({app:'customer',phone:'9999900018',vid:'vid-x',at:Date.now()-6*60e3}))")
+        await cf.evaluate("login()");await pg.wait_for_timeout(1200)
+        pdn=await cf.evaluate("JSON.parse(localStorage.getItem('vct-otp-pend')||'null')")
+        check('a kept OTP older than 5 minutes is dropped: normal start (number popup, a NEW SMS)',await cf.evaluate("NAT.hints")==1 and len(await cf.evaluate("NAT.sends"))==1 and pdn and pdn['vid']=='vid-9999900018',pdn)
+        await cf.evaluate("VCTLOGIN.stop();localStorage.removeItem('vct-otp-pend');CL.logout();S.logged=false;save()")
         # ---------- rate limit: 5 OTPs an hour
         await cf.evaluate("CL.logout();S.logged=false;save()");await pg.evaluate("window.MOCK_RATE=true;window.OTPRATE={'+919999900014':[Date.now()-1e3,Date.now()-2e3,Date.now()-3e3,Date.now()-4e3,Date.now()-5e3]}")
         await cf.evaluate(STUB,'+919999900014');await cf.evaluate("login()");await pg.wait_for_timeout(1000)
@@ -103,8 +118,8 @@ async def main():
         t=' '.join((await D.locator('body').inner_text()).split())
         check('login on another phone → this one logs out with a message',await df.evaluate("S.logged===false") and 'You logged in on another phone' in t,t[:200])
         check('the new phone stays ON: the old phone writes nothing to the driver record',(await pg.evaluate("MOCK.store.get('drivers/+919999900002')")).get('online') is True)
-        await df.evaluate("NAT.mode='cancel';login()");await pg.wait_for_timeout(500)
-        check('number screen: "Enter your Phone Number to Drive" + "Change registered number" (WhatsApp office)','Enter your Phone Number to Drive' in await D.locator('body').inner_text() and (await D.locator('#chreg').get_attribute('href')).startswith('https://wa.me/919344039933'))
+        await df.evaluate("NAT.mode='cancel';localStorage.removeItem('vct-otp-pend');login()");await pg.wait_for_timeout(500)
+        check('number screen: "Enter your Phone Number to Drive" + "Change registered number" (WhatsApp office)','Enter your Phone Number to Drive' in await D.locator('body').inner_text() and (await D.locator('#chreg').get_attribute('href')).startswith('https://wa.me/919344039933'),(await df.evaluate("localStorage.getItem('vct-otp-pend')"),(await D.locator('body').inner_text())[:120]))
         check('no page errors',not errs,errs[:3])
         await b.close()
     print('RESULT',('PASS' if all(res) else 'FAIL'),f'{sum(res)}/{len(res)}')

@@ -34,9 +34,28 @@ public class SmsOtpPlugin extends Plugin {
     private PluginCall pending;
     private BroadcastReceiver receiver;
 
+    /* 1.0.32: some phones push the app behind the home screen when the consent popup opens and reload it afterwards
+       (owner's 29 Nov recording): the code from "Allow" is kept here for 5 minutes so the reloaded page can take it (last()). */
+    private static final String PREFS = "vct_smsotp";
+    private void keep(String code) {
+        getContext().getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putString("code", code).putLong("at", System.currentTimeMillis()).apply();
+    }
+
+    @PluginMethod
+    public void last(PluginCall call) {
+        android.content.SharedPreferences sp = getContext().getSharedPreferences(PREFS, Context.MODE_PRIVATE);
+        String code = sp.getString("code", null);
+        long age = System.currentTimeMillis() - sp.getLong("at", 0);
+        sp.edit().clear().apply();                       // one use only
+        JSObject r = new JSObject();
+        r.put("code", code != null && age >= 0 && age < 5 * 60 * 1000 ? code : JSObject.NULL);
+        call.resolve(r);
+    }
+
     @PluginMethod
     public void start(PluginCall call) {
         finish(null);               // a new start replaces an older one (e.g. "resend OTP")
+        getContext().getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().clear().apply();
         pending = call;
         bridge.saveCall(call);
         receiver = new BroadcastReceiver() {
@@ -77,6 +96,7 @@ public class SmsOtpPlugin extends Plugin {
             String msg = result.getData().getStringExtra(SmsRetriever.EXTRA_SMS_MESSAGE);
             if (msg != null) { Matcher m = CODE.matcher(msg); if (m.find()) code = m.group(1); }
         }
+        if (code != null) keep(code);
         if (call != null && call != pending) { resolveCall(call, code); }
         finish(code);
     }
