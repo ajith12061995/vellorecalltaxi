@@ -11,7 +11,10 @@ const TPL = {
   ontrip: 'vct_trip_started',              // 1 name · 2 number plate · 3 help phone
   done: 'vct_trip_completed',              // 1 name · 2 fare · 3 booking no.
   cancelled: 'vct_booking_cancelled',      // 1 name · 2 booking no. · 3 office phone
-  nodriver: 'vct_no_driver',               // a ride cancelled because no driver took it (warm apology): 1 name · 2 office phone
+  // a ride cancelled because no driver took it (apology): 1 name · 2 office phone. vct_no_driver2 = the same without the
+  // "new vehicles join every day" line, which made Meta move the Tamil vct_no_driver to Marketing (29 Nov). Not approved yet
+  // → index.js sends the plain vct_booking_cancelled (Utility) instead. The old vct_no_driver is not used any more.
+  nodriver: 'vct_no_driver2',
   drvwelcome: 'vct_driver_welcome',        // to a new DRIVER when the office approves them: 1 name · 2 driver help phone (fallback)
   drvwelcome3: 'vct_driver_welcome3',      // same + a static "Driver app" link button: 1 name · 2 driver help phone
   ownerreq: 'vct_owner_request'            // to the OWNER when a staff member asks for approval: 1 staff · 2 request · 3 booking / driver · 4 reason
