@@ -91,8 +91,14 @@ public class VctAuthPlugin extends Plugin {
         if (sendCall != null) sendCall.reject("replaced", "replaced");
         sendCall = call; lastPhone = p; lastVid = null;
         DiagLog.add(getContext(), "auth.send resend=" + resend + " activity=" + (getActivity() != null));
+        /* 1.0.36 ROOT CAUSE of the driver-login crash (owner's realme, 30 Nov 00:05, diag log): Firebase Auth's own SMS
+           Retriever receiver (firebase-auth 24.0.0, zzagh.onReceive) also gets the SMS_RETRIEVED broadcast of OUR SMS User
+           Consent request; that broadcast carries a consent intent and no SMS text, Firebase runs Pattern.matcher(null)
+           → NullPointerException on the main thread → the whole app dies right as the "Allow" popup opens.
+           Timeout 0 = Firebase's auto-retrieval OFF (documented), so only one SMS listener runs: SmsOtp (Allow popup).
+           Firebase's auto-retrieval never worked here anyway (its SMS has no app hash). Instant verification is unaffected. */
         PhoneAuthOptions.Builder b = PhoneAuthOptions.newBuilder(FirebaseAuth.getInstance())
-            .setPhoneNumber("+91" + p).setTimeout(60L, TimeUnit.SECONDS).setActivity(getActivity())
+            .setPhoneNumber("+91" + p).setTimeout(0L, TimeUnit.SECONDS).setActivity(getActivity())
             .setCallbacks(new PhoneAuthProvider.OnVerificationStateChangedCallbacks() {
                 @Override public void onCodeSent(String vid, PhoneAuthProvider.ForceResendingToken token) {
                     lastVid = vid; resendToken = token;
