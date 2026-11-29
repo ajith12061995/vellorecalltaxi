@@ -509,7 +509,7 @@ function loginDecide(x) {
   const now = +x.now || 0, win = a => (a || []).map(Number).filter(t => now - t < OTP_WIN).sort((a, b) => a - b);
   const h = win(x.hits), d = win(x.devHits);
   if (x.app === 'driver') {
-    if (!x.drv && !x.appl) return { ok: false, why: 'unregistered' };   // an applicant may log in to see the application
+    if (!x.drv && !x.appl && !x.staff) return { ok: false, why: 'unregistered' };   // applicants see their application; office numbers see the demo
     if (x.drv && x.drv.blocked) return { ok: false, why: 'blocked', reason: String(x.drv.blockWhy || '').slice(0, 200) };
   }
   for (const a of [h, d]) if (a.length >= OTP_MAX) return { ok: false, why: 'rate', wait: Math.ceil((a[a.length - OTP_MAX] + OTP_WIN - now) / 1000) };

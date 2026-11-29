@@ -18,7 +18,9 @@ const VCTLOGIN = (() => {
   const ls = { get(k) { try { return localStorage.getItem(k) } catch (e) { return null } }, set(k, v) { try { localStorage.setItem(k, v) } catch (e) { } }, del(k) { try { localStorage.removeItem(k) } catch (e) { } } };
   const dev = () => { let d = ls.get('vct-dev'); if (!d || !/^[A-Za-z0-9]{16}$/.test(d)) { d = Array.from(crypto.getRandomValues(new Uint8Array(16)), b => 'abcdefghijkmnpqrstuvwxyzABCDEFGHJKLMNPQRSTUVWXYZ23456789'[b % 56]).join(''); ls.set('vct-dev', d) } return d };
   const mask = p => p.slice(0, 2) + 'XXXXXX' + p.slice(8);
-  const strip = s => { let d = String(s || '').replace(/\D/g, ''); if (d.length === 12 && d.startsWith('91')) d = d.slice(2); else if (d.length === 11 && d.startsWith('0')) d = d.slice(1); return d };
+  // the number from Google's popup can come with a wrong country code (a SIM saved as "916374413828" on a phone set to
+  // English (UK) comes back as "+44916374413828"): an Indian mobile is the last 10 digits when they start with 6–9
+  const strip = s => { let d = String(s || '').replace(/\D/g, ''); if (d.length > 10 && /[6-9]\d{9}$/.test(d)) d = d.slice(-10); return d };
   const okPhone = p => /^[6-9]\d{9}$/.test(p);
   const LOCK_N = 5, LOCK_MS = 10 * 60e3;
   const lockLeft = p => { const u = +ls.get('vct-otplock-' + p) || 0; return u > Date.now() ? u - Date.now() : 0 };

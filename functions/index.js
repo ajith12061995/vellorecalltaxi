@@ -140,9 +140,9 @@ exports.loginCheck = onCall({ enforceAppCheck: AC_ENFORCE }, async req => {
   const phone = '+91' + p10, now = Date.now();
   const pref = db.doc(`otpRate/${phone}`), dref = dev ? db.doc(`otpRate/dev_${dev}`) : null;
   const r = await db.runTransaction(async tx => {
-    const [ps, ds, drv, apl] = await Promise.all([tx.get(pref), dref ? tx.get(dref) : null, app === 'driver' ? tx.get(db.doc(`drivers/${phone}`)) : null,
-      app === 'driver' ? tx.get(db.doc(`driverApps/${phone}`)) : null]);
-    const dec = L.loginDecide({ app, now, drv: drv && drv.exists ? drv.data() : null, appl: !!(apl && apl.exists), hits: ps.exists ? ps.data().t : [], devHits: ds && ds.exists ? ds.data().t : [] });
+    const [ps, ds, drv, apl, stf] = await Promise.all([tx.get(pref), dref ? tx.get(dref) : null, app === 'driver' ? tx.get(db.doc(`drivers/${phone}`)) : null,
+      app === 'driver' ? tx.get(db.doc(`driverApps/${phone}`)) : null, app === 'driver' ? tx.get(db.doc(`staff/${phone}`)) : null]);
+    const dec = L.loginDecide({ app, now, drv: drv && drv.exists ? drv.data() : null, appl: !!(apl && apl.exists), staff: !!(stf && stf.exists), hits: ps.exists ? ps.data().t : [], devHits: ds && ds.exists ? ds.data().t : [] });
     if (dec.ok) { tx.set(pref, { t: dec.hits, at: FV.serverTimestamp() }); if (dref) tx.set(dref, { t: dec.devHits, at: FV.serverTimestamp() }); }
     return dec;
   });

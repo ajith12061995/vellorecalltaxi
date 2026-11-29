@@ -121,7 +121,7 @@
         if(name==='loginCheck'){const p10=String((data||{}).phone||'').replace(/^\+?91/,''),app=(data||{}).app==='driver'?'driver':'customer',dv=String((data||{}).dev||'');(window.LCHK=window.LCHK||[]).push({p10,app,dev:dv});
           if(!/^[6-9]\d{9}$/.test(p10))return{ok:false,why:'invalid-phone'};const ph='+91'+p10,now=Date.now(),R=window.OTPRATE=window.OTPRATE||{};
           const win=a=>(a||[]).filter(t=>now-t<3600e3);const h=win(R[ph]),d=win(R['dev_'+dv]);
-          if(app==='driver'){const drv=store.get('drivers/'+ph);if(!drv&&!store.get('driverApps/'+ph))return{ok:false,why:'unregistered',office:'9344039933'};if(drv&&drv.blocked)return{ok:false,why:'blocked',reason:String(drv.blockWhy||''),office:'9344039933'}}
+          if(app==='driver'){const drv=store.get('drivers/'+ph);if(!drv&&!store.get('driverApps/'+ph)&&!store.get('staff/'+ph))return{ok:false,why:'unregistered',office:'9344039933'};if(drv&&drv.blocked)return{ok:false,why:'blocked',reason:String(drv.blockWhy||''),office:'9344039933'}}
           if(window.MOCK_RATE)for(const a of [h,d])if(a.length>=5)return{ok:false,why:'rate',wait:Math.ceil((a[a.length-5]+3600e3-now)/1000)};
           R[ph]=h.concat(now);if(dv)R['dev_'+dv]=d.concat(now);return{ok:true}}
         if(name==='nativeLogin'){const t=String((data||{}).idToken||'');if(!/^idt-\d{10}$/.test(t))throw{code:'functions/unauthenticated'};return{token:'ct-'+t.slice(4)}}

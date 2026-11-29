@@ -415,6 +415,7 @@ test('loginDecide: 5 OTPs per number and device per hour; driver app only office
   assert.equal(L.loginDecide({ app: 'customer', now, hits: five.map(t => t - H), devHits: [] }).ok, true, 'older than an hour do not count');
   assert.equal(L.loginDecide({ app: 'driver', now, drv: null, hits: [] }).why, 'unregistered');
   assert.equal(L.loginDecide({ app: 'driver', now, drv: null, appl: true, hits: [] }).ok, true);
+  assert.equal(L.loginDecide({ app: 'driver', now, drv: null, staff: true, hits: [] }).ok, true, 'office numbers open the driver demo');
   assert.deepEqual(L.loginDecide({ app: 'driver', now, drv: { blocked: true, blockWhy: 'Docs' }, hits: [] }), { ok: false, why: 'blocked', reason: 'Docs' });
   assert.equal(L.loginDecide({ app: 'driver', now, drv: { blocked: true }, hits: five }).why, 'blocked', 'the reason before the rate');
   assert.equal(L.loginDecide({ app: 'driver', now, drv: { name: 'x' }, hits: five }).why, 'rate');

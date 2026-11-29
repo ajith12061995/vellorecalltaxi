@@ -60,11 +60,16 @@ async def main():
         await cf.evaluate(STUB,'+919999900013');await cf.evaluate("NAT.mode='instant';login()");await pg.wait_for_timeout(1000)
         await cf.evaluate("NAT.ls.instant&&NAT.ls.instant({idToken:'idt-9999900013'})");await pg.wait_for_timeout(2000)
         check('instant verification: server swap → signed in',await cf.evaluate("S.logged===true&&CUID==='u9999900013'"))
+        # ---------- Google's popup with a wrong country code ("+44" + SIM number saved as 91…)
+        await cf.evaluate("CL.logout();S.logged=false;save()");await cf.evaluate(STUB,'+44919999900015');await cf.evaluate("login()");await pg.wait_for_timeout(1000)
+        check('popup "+44919999900015" → OTP to 9999900015',await cf.evaluate("NAT.sends.length&&NAT.sends[0].phone")=='9999900015')
         # ---------- rate limit: 5 OTPs an hour
         await cf.evaluate("CL.logout();S.logged=false;save()");await pg.evaluate("window.MOCK_RATE=true;window.OTPRATE={'+919999900014':[Date.now()-1e3,Date.now()-2e3,Date.now()-3e3,Date.now()-4e3,Date.now()-5e3]}")
         await cf.evaluate(STUB,'+919999900014');await cf.evaluate("login()");await pg.wait_for_timeout(1000)
         check('6th OTP in an hour refused before sending','Only 5 OTPs an hour' in await C.locator('#e').inner_text() and await cf.evaluate("NAT.sends.length")==0)
         # ---------- driver
+        await df.evaluate(STUB,'+918220201462');await df.evaluate("S.lang='en';login()");await pg.wait_for_timeout(1500)
+        check('driver app: the office number gets an OTP (owner demo, as before)',await df.evaluate("NAT.sends.length")==1 and 'Enter verification code' in await D.locator('body').inner_text())
         await df.evaluate(STUB,'+919999900077');await df.evaluate("S.lang='en';login()");await pg.wait_for_timeout(1500)
         t=' '.join((await D.locator('body').inner_text()).split())
         check('driver: unregistered number → no OTP, "This number is not registered", call office + apply',await df.evaluate("NAT.sends.length")==0 and 'This number is not registered' in t and await D.locator('#l2call').get_attribute('href')=='tel:+919344039933' and await D.locator('#l2join').count()==1,t[:200])
