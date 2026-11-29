@@ -54,6 +54,7 @@ public class SmsOtpPlugin extends Plugin {
 
     @PluginMethod
     public void start(PluginCall call) {
+        app.velloretaxi.auth.DiagLog.add(getContext(), "consent.start");
         finish(null);               // a new start replaces an older one (e.g. "resend OTP")
         getContext().getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().clear().apply();
         pending = call;
@@ -62,10 +63,13 @@ public class SmsOtpPlugin extends Plugin {
             @Override
             public void onReceive(Context context, Intent intent) {
                 if (!SmsRetriever.SMS_RETRIEVED_ACTION.equals(intent.getAction())) return;
+                app.velloretaxi.auth.DiagLog.add(context, "consent.broadcast");
                 Bundle extras = intent.getExtras();
                 Status status = extras == null ? null : (Status) extras.get(SmsRetriever.EXTRA_STATUS);
                 if (status == null || status.getStatusCode() != CommonStatusCodes.SUCCESS) { finish(null); return; }   // TIMEOUT etc.
                 Intent consent = extras.getParcelable(SmsRetriever.EXTRA_CONSENT_INTENT);
+                app.velloretaxi.auth.DiagLog.add(context, "consent.intent present=" + (consent != null) + " flags=0x" + (consent == null ? "-" : Integer.toHexString(consent.getFlags()))
+                    + " pending=" + (pending != null));
                 // only launch Google Play services' own consent screen (no intent redirection)
                 ComponentName target = consent == null ? null : consent.resolveActivity(getContext().getPackageManager());
                 if (target == null || !"com.google.android.gms".equals(target.getPackageName())
@@ -77,7 +81,8 @@ public class SmsOtpPlugin extends Plugin {
                 // 1.0.33: open Google's popup INSIDE our task. With "new task" flags Android puts our app behind the home screen
                 // (owner's 29 Nov recordings: screen went black, popup over the home screen) and cancels the result at once.
                 consent.removeFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_MULTIPLE_TASK | Intent.FLAG_ACTIVITY_NEW_DOCUMENT);
-                try { startActivityForResult(pending, consent, "onConsent"); } catch (Exception e) { finish(null); }
+                try { startActivityForResult(pending, consent, "onConsent"); app.velloretaxi.auth.DiagLog.add(context, "consent.launched"); }
+                catch (Exception e) { app.velloretaxi.auth.DiagLog.add(context, "consent.launch-failed " + e); finish(null); }
             }
         };
         IntentFilter filter = new IntentFilter(SmsRetriever.SMS_RETRIEVED_ACTION);
@@ -94,6 +99,7 @@ public class SmsOtpPlugin extends Plugin {
 
     @ActivityCallback
     private void onConsent(PluginCall call, ActivityResult result) {
+        app.velloretaxi.auth.DiagLog.add(getContext(), "consent.result code=" + result.getResultCode() + " data=" + (result.getData() != null) + " call=" + (call != null) + " pending=" + (pending != null));
         String code = null;
         if (result.getResultCode() == Activity.RESULT_OK && result.getData() != null) {
             String msg = result.getData().getStringExtra(SmsRetriever.EXTRA_SMS_MESSAGE);
@@ -126,5 +132,5 @@ public class SmsOtpPlugin extends Plugin {
     }
 
     @Override
-    protected void handleOnDestroy() { finish(null); }
+    protected void handleOnDestroy() { app.velloretaxi.auth.DiagLog.add(getContext(), "consent.plugin-destroy pending=" + (pending != null)); finish(null); }
 }

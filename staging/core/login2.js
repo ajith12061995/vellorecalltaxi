@@ -225,8 +225,22 @@ const VCTLOGIN = (() => {
   // Wake the server's loginCheck while the person is still picking a number: a cold function took several seconds of
   // the 8 s spinner (owner's 29 Nov recording). An empty phone is answered at once ("invalid-phone"): no OTP, no rate count.
   function warm() { try { const c = cl(); if (c && c.call) c.call('loginCheck', { phone: '', app: O.app }).catch(() => { }) } catch (e) { } }
+  // 1.0.34 diagnostic build: send the app's native event log (no SMS text / codes / numbers) to the server when it changed,
+  // so a failed sign-in on a driver's phone can be read without a cable. Older apps have no diag(): nothing happens.
+  function diagUp() {
+    const n = nat(); if (!n || !n.diag) return;
+    setTimeout(() => {
+      n.diag({}).then(r => {
+        const log = String(r && r.log || ''); if (!log) return;
+        const k = log.length + ':' + log.slice(-60); if (ls.get('vct-diag-up') === k) return;
+        const c = cl(); if (!c || !c.call) return;
+        c.call('diagLog', { log, dev: dev(), app: O.app, ver: String(window.VCT_VER || ''), page: 'login' }).then(x => { if (x && x.ok) ls.set('vct-diag-up', k) }).catch(() => { });
+      }).catch(() => { });
+    }, 2500);
+  }
   function start(opts) {
     O = opts; phone = strip(opts.phone || ''); if (!okPhone(phone)) phone = ''; verifying = false; sending = false;
+    diagUp();
     const pd = nat() && cl() ? pend.get() : null;
     if (pd) {   // the app was reloaded while an OTP was on its way: straight back to the code screen with the same request
       phone = pd.phone; mode = 'sms'; cl().nativeVid(pd.vid); mark('otp-resumed'); otpScreen();

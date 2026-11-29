@@ -108,6 +108,7 @@ public class DutyService extends Service {
     public int onStartCommand(Intent intent, int flags, int startId) {
         String a = intent == null ? null : intent.getAction();
         Log.i(TAG, "start action=" + a + " on=" + isOn(this) + " visible=" + appVisible);
+        app.velloretaxi.auth.DiagLog.add(this, "duty.start action=" + a + " on=" + isOn(this) + " visible=" + appVisible);
         if (ACT_OFF.equals(a) || !isOn(this)) { stopAll(); return START_NOT_STICKY; }
         if (!foreground()) {
             // Android refused a background start (e.g. the system restarted us while nothing of the app is on screen):
@@ -127,6 +128,7 @@ public class DutyService extends Service {
     @Override
     public void onTaskRemoved(Intent rootIntent) {
         Log.i(TAG, "task removed on=" + isOn(this));
+        app.velloretaxi.auth.DiagLog.add(this, "duty.taskRemoved on=" + isOn(this));
         appVisible = false;
         if (isOn(this)) { reopen(1200); main.post(this::syncBubble); }
         super.onTaskRemoved(rootIntent);
@@ -179,6 +181,7 @@ public class DutyService extends Service {
 
     /** a server push arrived while the app's screen process was gone: start the app behind whatever is on screen */
     static void openBg(Context c) {
+        app.velloretaxi.auth.DiagLog.add(c, "duty.openBg (push while screen process gone)");
         try {
             Intent i = new Intent(c.getApplicationContext(), MainActivity.class);
             i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_NO_ANIMATION);
@@ -191,6 +194,7 @@ public class DutyService extends Service {
     private void reopen(long delay) {
         main.postDelayed(() -> {
             if (appVisible) return;
+            app.velloretaxi.auth.DiagLog.add(this, "duty.reopen app in background");
             try {
                 Intent i = new Intent(getApplicationContext(), MainActivity.class);
                 i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_NO_ANIMATION);

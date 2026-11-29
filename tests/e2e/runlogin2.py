@@ -92,6 +92,14 @@ async def main():
         pdn=await cf.evaluate("JSON.parse(localStorage.getItem('vct-otp-pend')||'null')")
         check('a kept OTP older than 5 minutes is dropped: normal start (number popup, a NEW SMS)',await cf.evaluate("NAT.hints")==1 and len(await cf.evaluate("NAT.sends"))==1 and pdn and pdn['vid']=='vid-9999900018',pdn)
         await cf.evaluate("VCTLOGIN.stop();localStorage.removeItem('vct-otp-pend');CL.logout();S.logged=false;save()")
+        # ---------- 1.0.34 diagnostic build: the native event log goes to the server once per change, no UI
+        await cf.evaluate(STUB,'+919999900019');await cf.evaluate("window.Capacitor.Plugins.VctAuth.diag=()=>Promise.resolve({log:'11-29 22:50:00.000 p1 act.create restored=false'});NAT.mode='cancel'")
+        await cf.evaluate("localStorage.removeItem('vct-diag-up');login()");await pg.wait_for_timeout(3500)
+        dg=await pg.evaluate("window.DIAG||[]")
+        check('diagnostic log uploaded once (app, device id), login screen unchanged',len(dg)==1 and dg[0]['app']=='customer' and len(dg[0]['dev'])==16 and 'act.create' in dg[0]['log'] and 'Mobile number' in await C.locator('body').inner_text(),dg)
+        await cf.evaluate("login()");await pg.wait_for_timeout(3500)
+        check('same log is not sent again',len(await pg.evaluate("window.DIAG||[]"))==1)
+        await cf.evaluate("VCTLOGIN.stop()")
         # ---------- rate limit: 5 OTPs an hour
         await cf.evaluate("CL.logout();S.logged=false;save()");await pg.evaluate("window.MOCK_RATE=true;window.OTPRATE={'+919999900014':[Date.now()-1e3,Date.now()-2e3,Date.now()-3e3,Date.now()-4e3,Date.now()-5e3]}")
         await cf.evaluate(STUB,'+919999900014');await cf.evaluate("login()");await pg.wait_for_timeout(1000)

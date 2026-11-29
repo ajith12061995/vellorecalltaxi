@@ -118,6 +118,7 @@
           if(rp){write(rp,{status:'approved',approvedAt:{__ts:true},approvedBy:me,ledgerId:lid},true);write('utrs/'+r.utr,{rechargeId:op.rechargeId,driverPhone:ph,amt:delta,at:{__ts:true}},false)}
           notify();(window.__wop=window.__wop||[]).push({kind,ph,delta});return{ok:true,kind,amt:delta,driverPhone:ph,ledgerId:lid}}
         // same decisions as functions/lib/logic.js loginDecide + functions/index.js loginCheck / nativeLogin
+        if(name==='diagLog'){(window.DIAG=window.DIAG||[]).push(data);return{ok:true}}
         if(name==='loginCheck'){const p10=String((data||{}).phone||'').replace(/^\+?91/,''),app=(data||{}).app==='driver'?'driver':'customer',dv=String((data||{}).dev||'');(window.LCHK=window.LCHK||[]).push({p10,app,dev:dv});
           if(!/^[6-9]\d{9}$/.test(p10))return{ok:false,why:'invalid-phone'};const ph='+91'+p10,now=Date.now(),R=window.OTPRATE=window.OTPRATE||{};
           const win=a=>(a||[]).filter(t=>now-t<3600e3);const h=win(R[ph]),d=win(R['dev_'+dv]);

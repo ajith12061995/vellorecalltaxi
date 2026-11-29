@@ -90,16 +90,19 @@ public class VctAuthPlugin extends Plugin {
         boolean resend = Boolean.TRUE.equals(call.getBoolean("resend", false)) && p.equals(lastPhone) && resendToken != null;
         if (sendCall != null) sendCall.reject("replaced", "replaced");
         sendCall = call; lastPhone = p; lastVid = null;
+        DiagLog.add(getContext(), "auth.send resend=" + resend + " activity=" + (getActivity() != null));
         PhoneAuthOptions.Builder b = PhoneAuthOptions.newBuilder(FirebaseAuth.getInstance())
             .setPhoneNumber("+91" + p).setTimeout(60L, TimeUnit.SECONDS).setActivity(getActivity())
             .setCallbacks(new PhoneAuthProvider.OnVerificationStateChangedCallbacks() {
                 @Override public void onCodeSent(String vid, PhoneAuthProvider.ForceResendingToken token) {
                     lastVid = vid; resendToken = token;
+                    DiagLog.add(getContext(), "auth.codeSent");
                     PluginCall c = sendCall; sendCall = null;
                     if (c != null) { JSObject r = new JSObject(); r.put("vid", vid); c.resolve(r); }
                 }
                 @Override public void onVerificationCompleted(PhoneAuthCredential cred) {
                     String code = cred.getSmsCode();
+                    DiagLog.add(getContext(), "auth.verificationCompleted smsCode=" + (code != null));
                     if (code != null && lastVid != null) {          // the SMS was read by Android: same as typing it
                         JSObject e = new JSObject(); e.put("code", code); e.put("vid", lastVid); notifyListeners("code", e, true); return;
                     }
@@ -114,6 +117,7 @@ public class VctAuthPlugin extends Plugin {
                 }
                 @Override public void onVerificationFailed(FirebaseException e) {
                     Log.w(TAG, "verify failed", e);
+                    DiagLog.add(getContext(), "auth.verificationFailed " + e.getClass().getSimpleName());
                     fail(e instanceof FirebaseTooManyRequestsException ? "too-many-requests"
                         : e instanceof FirebaseAuthInvalidCredentialsException ? "invalid-phone"
                         : String.valueOf(e.getMessage()).contains("network") ? "network" : "send-failed");
@@ -149,6 +153,14 @@ public class VctAuthPlugin extends Plugin {
         } catch (Exception ignored) { }
         java.util.regex.Matcher m = java.util.regex.Pattern.compile("\\b(\\d{6})\\b").matcher(t);
         JSObject r = new JSObject(); r.put("text", m.find() ? m.group(1) : ""); call.resolve(r);
+    }
+
+    /** 1.0.34: the native diagnostic log (DiagLog) for the page to upload; clear=true empties it after a successful upload */
+    @PluginMethod
+    public void diag(PluginCall call) {
+        JSObject r = new JSObject(); r.put("log", DiagLog.read(getContext()));
+        if (Boolean.TRUE.equals(call.getBoolean("clear", false))) DiagLog.clear(getContext());
+        call.resolve(r);
     }
 
     @PluginMethod

@@ -155,6 +155,20 @@ exports.loginCheck = onCall({ enforceAppCheck: AC_ENFORCE }, async req => {
 
 // 2-tap login, instant verification: Google verified the SIM without an SMS, so the app's native Firebase signed in.
 // The page has its own Firebase session: swap the native ID token for a custom token of the same user.
+// 1.0.34 diagnostic log from the Android app (owner's 29 Nov login bug): native events only (no SMS text, codes or phone
+// numbers), one doc per device id, overwritten with the newest log (max 40 KB). Clients cannot read diag/ (rules: no match).
+// Works before sign-in on purpose: the failing step is the sign-in itself.
+exports.diagLog = onCall({ enforceAppCheck: AC_ENFORCE }, async req => {
+  const d = req.data || {}, log = String(d.log || '').slice(-40000);
+  const dev = String(d.dev || '').replace(/[^A-Za-z0-9_-]/g, '').slice(0, 40);
+  if (!log || !dev) return { ok: false };
+  const ref = db.doc(`diag/${dev}`), old = await ref.get();
+  if (old.exists && old.data().at && Date.now() - old.data().at.toMillis() < 20e3) return { ok: false, why: 'rate' };   // at most every 20 s per device
+  await ref.set({ log, app: d.app === 'driver' ? 'driver' : 'customer', ver: String(d.ver || '').slice(0, 20), page: String(d.page || '').slice(0, 20),
+    uid: (req.auth && req.auth.uid) || null, at: FV.serverTimestamp() });
+  return { ok: true };
+});
+
 exports.nativeLogin = onCall({ enforceAppCheck: AC_ENFORCE }, async req => {
   acLog('nativeLogin', req);
   const t = String((req.data && req.data.idToken) || '');
