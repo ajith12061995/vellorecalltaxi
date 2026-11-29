@@ -22,6 +22,17 @@ def main():
     if not meta.startswith('EA'): sys.exit('WA_TOKEN not readable here')
     g = sh('gcloud', 'auth', 'print-access-token')
     fs = f'https://firestore.googleapis.com/v1/projects/{PROJECT}/databases/(default)/documents/waConfig/main'
+    # the account that has the 93446 40416 number (the id in Business Suite can be a different object), as wa-templates.py
+    global WABA
+    cands = [WABA]
+    dbg = http(f'{GRAPH}/debug_token?input_token={meta}', None, meta).get('data', {})
+    for gs in dbg.get('granular_scopes', []) or []:
+        if gs.get('scope') in ('whatsapp_business_management', 'whatsapp_business_messaging'):
+            cands += [t for t in gs.get('target_ids', []) or [] if t not in cands]
+    for c in cands:
+        nums = http(f'{GRAPH}/{c}/phone_numbers?fields=display_phone_number', None, meta)
+        if any('93446' in (n.get('display_phone_number') or '') for n in nums.get('data', [])): WABA = c; break
+    print('ACCOUNT', WABA, 'of', cands)
     arg = sys.argv[1] if len(sys.argv) > 1 else ''
     if arg == '--submit':
         body = {'name': 'vct_otp', 'language': 'en', 'category': 'AUTHENTICATION', 'components': [
