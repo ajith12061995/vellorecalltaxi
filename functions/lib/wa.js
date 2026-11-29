@@ -153,4 +153,13 @@ function waParse(body) {
 const RANK = { accepted: 0, sent: 1, delivered: 2, read: 3, failed: 4 };
 const newer = (oldS, newS) => (RANK[newS] ?? -1) > (RANK[oldS] ?? -1);
 
-module.exports = { TPL, KINDS, waEvents, waPhone, waMessage, waDriverWelcome, tplMissing, waOwnerReq, waAllowed, REPLY_WINDOW, replyOpen, replyText, waText, sigOk, waParse, newer, clean, istTime, ref6 };
+
+// vct_otp: WhatsApp "authentication" template (Meta's fixed text "<code> is your verification code."), with the
+// one-tap / zero-tap button that hands the code to our Android apps. The code goes in the body and the button.
+function waOtp(phone, code, lang) {
+  const to = String(phone).replace(/\D/g, '');
+  return { messaging_product: 'whatsapp', to, type: 'template', template: { name: 'vct_otp', language: { code: lang === 'ta' ? 'ta' : 'en' },
+    components: [{ type: 'body', parameters: [{ type: 'text', text: String(code) }] },
+      { type: 'button', sub_type: 'url', index: '0', parameters: [{ type: 'text', text: String(code) }] }] } };
+}
+module.exports = { waOtp, TPL, KINDS, waEvents, waPhone, waMessage, waDriverWelcome, tplMissing, waOwnerReq, waAllowed, REPLY_WINDOW, replyOpen, replyText, waText, sigOk, waParse, newer, clean, istTime, ref6 };

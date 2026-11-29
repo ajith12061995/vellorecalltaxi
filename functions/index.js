@@ -1,6 +1,7 @@
 /* Vellore Taxi — Cloud Functions (needs the Firebase Blaze plan). Region: asia-south1 (Mumbai).
    Every function is safe to deploy while the apps keep working the old way:
    - onBookingDone   : writes one ledger entry per finished trip (no commission while the driver's subscription runs).
+   - waOtpSend/otpVerify: callable; our own OTP on WhatsApp (vct_otp authentication template) → custom token. SMS stays as fallback.
    - loginCheck      : callable, before the OTP: 5 OTPs / number / device / hour; driver app only for office-added, not blocked numbers.
    - nativeLogin     : callable; Android instant phone verification → custom token for the page's session.
    - walletOp        : callable, owner only; recharge approval (one UTR credited once), daily bonus, manual + / −, each with a ledger line.
@@ -771,6 +772,61 @@ exports.waWebhook = onRequest({ secrets: [WA_APP_SECRET, WA_VERIFY], maxInstance
 // Secrets (Cloud Shell, tools/cloudshell-razorpay.sh): RZP_KEY_ID, RZP_KEY_SECRET, RZP_WEBHOOK_SECRET.
 // The driver app shows the Razorpay button only when Office → Settings switches config/app.rzp on.
 const R = require('./lib/rzp');
+// WhatsApp OTP (owner 29 Nov: "like Maya / Rapido"): our own 6-digit code on the vct_otp WhatsApp authentication
+// template. The Android apps get it filled in by WhatsApp itself; anywhere else the person taps "Copy code".
+// The same checks as loginCheck run first (5 an hour per number and per phone; driver app only for known numbers).
+// Answers via:'wa' when WhatsApp took it, or via:'none' so the app falls back to the SMS OTP.
+exports.waOtpSend = onCall({ secrets: [WA_TOKEN], enforceAppCheck: AC_ENFORCE }, async req => {
+  acLog('waOtpSend', req);
+  const d = req.data || {}, p10 = String(d.phone || '').replace(/^\+?91/, ''), app = d.app === 'driver' ? 'driver' : 'customer';
+  const dev = String(d.dev || '').replace(/[^A-Za-z0-9_-]/g, '').slice(0, 40), lang = d.lang === 'ta' ? 'ta' : 'en';
+  if (!/^[6-9]\d{9}$/.test(p10)) return { ok: false, why: 'invalid-phone' };
+  const phone = '+91' + p10, now = Date.now();
+  const pref = db.doc(`otpRate/${phone}`), dref = dev ? db.doc(`otpRate/dev_${dev}`) : null, oref = db.doc(`otps/${phone}`);
+  const fresh = L.otpNew(now);
+  const r = await db.runTransaction(async tx => {
+    const [ps, ds, drv, apl, stf] = await Promise.all([tx.get(pref), dref ? tx.get(dref) : null,
+      app === 'driver' ? tx.get(db.doc(`drivers/${phone}`)) : null, app === 'driver' ? tx.get(db.doc(`driverApps/${phone}`)) : null,
+      app === 'driver' ? tx.get(db.doc(`staff/${phone}`)) : null]);
+    const dec = L.loginDecide({ app, now, drv: drv && drv.exists ? drv.data() : null, appl: !!(apl && apl.exists), staff: !!(stf && stf.exists),
+      hits: ps.exists ? ps.data().t : [], devHits: ds && ds.exists ? ds.data().t : [] });
+    if (!dec.ok) return dec;
+    tx.set(pref, { t: dec.hits, at: FV.serverTimestamp() }); if (dref) tx.set(dref, { t: dec.devHits, at: FV.serverTimestamp() });
+    tx.set(oref, { ...fresh.doc, app, at: FV.serverTimestamp() });
+    return dec;
+  });
+  if (!r.ok) {
+    const out = { ok: false, why: r.why, ...(r.wait ? { wait: r.wait } : {}), ...(r.reason ? { reason: r.reason } : {}) };
+    if (app === 'driver' && r.why !== 'rate') { const c = await cfg(); out.office = String(c.driverHelp || c.office || '9344039933').replace(/\D/g, '').slice(-10); }
+    return out;
+  }
+  const w = (await db.doc('waConfig/main').get()).data() || {};
+  if (w.otp !== true || !w.phoneId) return { ok: true, via: 'none', why: 'wa-off' };
+  const res = await waSend(w, W.waOtp(phone, fresh.code, lang));
+  logger.info('waOtpSend', { app, phone: phone.slice(0, 5) + '…' + phone.slice(-2), via: res.status === 'accepted' ? 'wa' : 'none', err: res.error || '' });
+  if (res.status !== 'accepted') { await oref.delete().catch(() => { }); return { ok: true, via: 'none', why: 'wa-failed' }; }
+  return { ok: true, via: 'wa', ttl: L.OTP_TTL / 1000 };
+});
+
+// WhatsApp OTP, step 2: the code → a custom token for this phone's user (made if new). 5 wrong codes end it.
+exports.otpVerify = onCall({ enforceAppCheck: AC_ENFORCE }, async req => {
+  acLog('otpVerify', req);
+  const d = req.data || {}, p10 = String(d.phone || '').replace(/^\+?91/, '');
+  if (!/^[6-9]\d{9}$/.test(p10)) return { ok: false, why: 'invalid-phone' };
+  const phone = '+91' + p10, oref = db.doc(`otps/${phone}`), now = Date.now();
+  const r = await db.runTransaction(async tx => {
+    const s = await tx.get(oref), dec = L.otpCheck(s.exists ? s.data() : null, d.code, now);
+    if (dec.ok || dec.gone) { if (s.exists) tx.delete(oref); }
+    else if (dec.tries) tx.update(oref, { tries: dec.tries });
+    return dec;
+  });
+  if (!r.ok) return { ok: false, why: r.why, ...(r.left != null ? { left: r.left } : {}) };
+  let u; try { u = await admin.auth().getUserByPhoneNumber(phone); }
+  catch (e) { if (e.code !== 'auth/user-not-found') throw e; u = await admin.auth().createUser({ phoneNumber: phone }); }
+  logger.info('otpVerify', { phone: phone.slice(0, 5) + '…' + phone.slice(-2), uid: u.uid.slice(0, 6) });
+  return { ok: true, token: await admin.auth().createCustomToken(u.uid) };
+});
+
 const RZP_KEY_ID = defineSecret('RZP_KEY_ID'), RZP_KEY_SECRET = defineSecret('RZP_KEY_SECRET'), RZP_HOOK = defineSecret('RZP_WEBHOOK_SECRET');
 
 // Credit one paid order to the driver's wallet — at most once, whichever proof (checkout or webhook) comes first.

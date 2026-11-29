@@ -136,6 +136,21 @@ public class VctAuthPlugin extends Plugin {
             .addOnFailureListener(e -> call.reject("appcheck", "appcheck"));
     }
 
+    /** The text the person just copied (WhatsApp "Copy code"), read when they come back to the OTP screen. Only a 6-digit code is used by the page. */
+    @PluginMethod
+    public void clip(PluginCall call) {
+        String t = "";
+        try {
+            android.content.ClipboardManager cm = (android.content.ClipboardManager) getContext().getSystemService(android.content.Context.CLIPBOARD_SERVICE);
+            if (cm != null && cm.hasPrimaryClip() && cm.getPrimaryClip() != null && cm.getPrimaryClip().getItemCount() > 0) {
+                CharSequence c = cm.getPrimaryClip().getItemAt(0).coerceToText(getContext());
+                if (c != null) t = c.toString();
+            }
+        } catch (Exception ignored) { }
+        java.util.regex.Matcher m = java.util.regex.Pattern.compile("\\b(\\d{6})\\b").matcher(t);
+        JSObject r = new JSObject(); r.put("text", m.find() ? m.group(1) : ""); call.resolve(r);
+    }
+
     @PluginMethod
     public void signOut(PluginCall call) {
         try { FirebaseAuth.getInstance().signOut(); } catch (Exception ignored) { }

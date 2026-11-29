@@ -515,4 +515,21 @@ function loginDecide(x) {
   for (const a of [h, d]) if (a.length >= OTP_MAX) return { ok: false, why: 'rate', wait: Math.ceil((a[a.length - OTP_MAX] + OTP_WIN - now) / 1000) };
   return { ok: true, hits: h.concat(now), devHits: d.concat(now) };
 }
-module.exports = { OTP_MAX, loginDecide, UTR_RE, istDate, walletOpDecide, COUPON_RE, couponDecide, peakPct, meterCheck, REF_MAX, refAmt, referDecide, discTake, stFare, stFareOf, ST_R, takenNow, REPUSH, repushNow, REASSIGN, reassignCheck, SUBDUR, subActive, subPrice, buySubDecide, splitDriverTokens, ridePushData, placeName, BANDS, bandOf, demandMap, statDay, scoreSample, ownerAlerts, WATCH, istHour, driverWatch, watchMsg, inclKm, enquiryFlood, OUTCAT, outCat, catBata, AHRS, AXH, aHours, planHours, hrsTable, AUTO_GOVT, AREA, autoFare, outsideArea, rentCheck, outCheck, tariffs, rentPrice, istStamp, commissionFor, settle, housekeeping, fareLooksWrong, liveStale, custPush, fareCheck, bookingLimit, nightPct, withNight, crowKm, LIMIT_OPEN, LIMIT_HOUR };
+
+// Our own OTP (sent on WhatsApp): 6 digits, kept only as a salted hash, 5 minutes, 5 tries, then gone.
+const OTP_TTL = 5 * 60e3, OTP_TRIES = 5;
+const otpHash = (code, salt) => require('crypto').createHash('sha256').update(String(salt) + ':' + String(code)).digest('hex');
+function otpNew(now) {
+  const c = require('crypto'), code = String(c.randomInt(0, 1e6)).padStart(6, '0'), salt = c.randomBytes(12).toString('hex');
+  return { code, doc: { h: otpHash(code, salt), salt, exp: now + OTP_TTL, tries: 0 } };
+}
+function otpCheck(doc, code, now) {
+  if (!doc || !doc.h) return { ok: false, why: 'no-otp' };
+  if (now > +doc.exp) return { ok: false, why: 'expired', gone: true };
+  if (!/^\d{6}$/.test(String(code || ''))) return { ok: false, why: 'wrong', left: OTP_TRIES - (+doc.tries || 0) };
+  const a = Buffer.from(otpHash(code, doc.salt), 'hex'), b = Buffer.from(String(doc.h), 'hex');
+  if (a.length === b.length && require('crypto').timingSafeEqual(a, b)) return { ok: true };
+  const tries = (+doc.tries || 0) + 1;
+  return tries >= OTP_TRIES ? { ok: false, why: 'too-many', gone: true } : { ok: false, why: 'wrong', left: OTP_TRIES - tries, tries };
+}
+module.exports = { OTP_TTL, OTP_TRIES, otpHash, otpNew, otpCheck, OTP_MAX, loginDecide, UTR_RE, istDate, walletOpDecide, COUPON_RE, couponDecide, peakPct, meterCheck, REF_MAX, refAmt, referDecide, discTake, stFare, stFareOf, ST_R, takenNow, REPUSH, repushNow, REASSIGN, reassignCheck, SUBDUR, subActive, subPrice, buySubDecide, splitDriverTokens, ridePushData, placeName, BANDS, bandOf, demandMap, statDay, scoreSample, ownerAlerts, WATCH, istHour, driverWatch, watchMsg, inclKm, enquiryFlood, OUTCAT, outCat, catBata, AHRS, AXH, aHours, planHours, hrsTable, AUTO_GOVT, AREA, autoFare, outsideArea, rentCheck, outCheck, tariffs, rentPrice, istStamp, commissionFor, settle, housekeeping, fareLooksWrong, liveStale, custPush, fareCheck, bookingLimit, nightPct, withNight, crowKm, LIMIT_OPEN, LIMIT_HOUR };

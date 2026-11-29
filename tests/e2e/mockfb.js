@@ -124,6 +124,14 @@
           if(app==='driver'){const drv=store.get('drivers/'+ph);if(!drv&&!store.get('driverApps/'+ph)&&!store.get('staff/'+ph))return{ok:false,why:'unregistered',office:'9344039933'};if(drv&&drv.blocked)return{ok:false,why:'blocked',reason:String(drv.blockWhy||''),office:'9344039933'}}
           if(window.MOCK_RATE)for(const a of [h,d])if(a.length>=5)return{ok:false,why:'rate',wait:Math.ceil((a[a.length-5]+3600e3-now)/1000)};
           R[ph]=h.concat(now);if(dv)R['dev_'+dv]=d.concat(now);return{ok:true}}
+        // WhatsApp OTP (functions waOtpSend / otpVerify): the same checks as loginCheck, then code 654321 "on WhatsApp"
+        // when window.MOCK_WA is set (else via:'none' → the app uses the SMS path)
+        if(name==='waOtpSend'){(window.WAOTP=window.WAOTP||[]).push(data);const ck=await this.call('loginCheck',data);if(!ck.ok)return ck;
+          if(!window.MOCK_WA)return{ok:true,via:'none',why:'wa-off'};const p10=String(data.phone).replace(/^\+?91/,'');(window.OTPS=window.OTPS||{})[p10]={code:'654321',tries:0,exp:Date.now()+300e3};return{ok:true,via:'wa',ttl:300}}
+        if(name==='otpVerify'){const p10=String((data||{}).phone||'').replace(/^\+?91/,''),o=(window.OTPS||{})[p10];if(!o)return{ok:false,why:'no-otp'};
+          if(Date.now()>o.exp){delete window.OTPS[p10];return{ok:false,why:'expired'}}
+          if(String(data.code)===o.code){delete window.OTPS[p10];return{ok:true,token:'ct-'+p10}}
+          o.tries++;if(o.tries>=5){delete window.OTPS[p10];return{ok:false,why:'too-many'}}return{ok:false,why:'wrong',left:5-o.tries}}
         if(name==='nativeLogin'){const t=String((data||{}).idToken||'');if(!/^idt-\d{10}$/.test(t))throw{code:'functions/unauthenticated'};return{token:'ct-'+t.slice(4)}}
         if(name==='deleteMyAccount'){if(!user)throw{code:'functions/unauthenticated'};const ph=user.phoneNumber;
           if(ph&&store.get('drivers/'+ph)){store.set('deletionRequests/'+ph,{kind:'driver',phone:ph,uid:user.uid,status:'pending'});return{queued:true}}

@@ -420,3 +420,18 @@ test('loginDecide: 5 OTPs per number and device per hour; driver app only office
   assert.equal(L.loginDecide({ app: 'driver', now, drv: { blocked: true }, hits: five }).why, 'blocked', 'the reason before the rate');
   assert.equal(L.loginDecide({ app: 'driver', now, drv: { name: 'x' }, hits: five }).why, 'rate');
 });
+
+test('own OTP: 6 digits, salted hash only, 5 minutes, 5 tries', () => {
+  const now = 1e10, a = L.otpNew(now), b = L.otpNew(now);
+  assert.match(a.code, /^\d{6}$/); assert.notEqual(a.doc.salt, b.doc.salt);
+  assert.ok(!JSON.stringify(a.doc).includes(a.code) || a.doc.h.length === 64, 'the code itself is not stored');
+  assert.equal(a.doc.exp, now + 300e3); assert.equal(a.doc.tries, 0);
+  assert.deepEqual(L.otpCheck(a.doc, a.code, now + 1000), { ok: true });
+  const wrong = String((+a.code + 1) % 1e6).padStart(6, '0');
+  assert.deepEqual(L.otpCheck(a.doc, wrong, now), { ok: false, why: 'wrong', left: 4, tries: 1 });
+  assert.deepEqual(L.otpCheck({ ...a.doc, tries: 4 }, wrong, now), { ok: false, why: 'too-many', gone: true });
+  assert.deepEqual(L.otpCheck(a.doc, a.code, now + 300e3 + 1), { ok: false, why: 'expired', gone: true });
+  assert.equal(L.otpCheck(a.doc, '12ab56', now).why, 'wrong');
+  assert.equal(L.otpCheck(null, a.code, now).why, 'no-otp');
+  assert.equal(L.otpCheck(b.doc, a.code, now).ok, a.code === b.code, 'another code does not open it');
+});

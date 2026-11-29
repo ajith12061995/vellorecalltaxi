@@ -24,7 +24,7 @@ const VCTLOGIN = (() => {
   const okPhone = p => /^[6-9]\d{9}$/.test(p);
   const LOCK_N = 5, LOCK_MS = 10 * 60e3;
   const lockLeft = p => { const u = +ls.get('vct-otplock-' + p) || 0; return u > Date.now() ? u - Date.now() : 0 };
-  let O = null, phone = '', sending = false, listeners = [], tries = 0, timer = null, verifying = false;
+  let O = null, phone = '', mode = 'sms', sending = false, listeners = [], tries = 0, timer = null, verifying = false;
   const L = (ta, en) => O.lang() === 'ta' ? ta : en;
   const CSS = `.l2over{position:fixed;inset:0;background:rgba(255,255,255,.72);display:flex;align-items:center;justify-content:center;z-index:9000}
 .l2over i{width:44px;height:44px;border-radius:50%;border:4px solid rgba(0,0,0,.12);border-top-color:var(--navy,#0B4A36);animation:l2spin .8s linear infinite}
@@ -60,7 +60,8 @@ const VCTLOGIN = (() => {
       else setTimeout(() => ph.focus(), 250);
     });
   }
-  async function submit(p, resend) {
+  // via: 'wa' (default, our own OTP on WhatsApp) or 'sms' (Firebase SMS: the fallback, or when WhatsApp is not set up)
+  async function submit(p, resend, via) {
     p = strip(p);
     if (!okPhone(p)) { err(L('சரியான 10 இலக்க மொபைல் நம்பர் போடுங்க (6–9-ல தொடங்கணும்)', 'Enter a valid 10-digit mobile number (starts with 6–9)')); return }
     if (sending) return;
@@ -70,8 +71,20 @@ const VCTLOGIN = (() => {
     try {
       if (cl()) {
         let ck = null;
-        try { ck = await cl().call('loginCheck', { phone: p, app: O.app, dev: dev() }) } catch (e) { ck = null; console.warn('loginCheck', e) } // not reachable: the OTP step decides
-        if (ck && ck.ok === false) { busy(false); sending = false; return refused(ck) }
+        if (via !== 'sms') {
+          try { ck = await cl().call('waOtpSend', { phone: p, app: O.app, dev: dev(), lang: O.lang() }) } catch (e) { ck = null; console.warn('waOtpSend', e) }
+          if (ck && ck.ok === false) { busy(false); sending = false; return refused(ck) }
+          if (ck && ck.via === 'wa') {
+            mode = 'wa'; mark('otp-sent'); busy(false); sending = false;
+            if (resend) { O.toast(L('WhatsApp-ல மறுபடி அனுப்பியாச்சு', 'Sent again on WhatsApp')); startTimer(); return }
+            return otpScreen();
+          }
+        }
+        mode = 'sms';
+        if (!ck) {   // WhatsApp OTP not reachable (or SMS asked): the same server check before the SMS
+          try { ck = await cl().call('loginCheck', { phone: p, app: O.app, dev: dev() }) } catch (e) { ck = null; console.warn('loginCheck', e) }
+          if (ck && ck.ok === false) { busy(false); sending = false; return refused(ck) }
+        }
         const n = nat();
         if (n) {
           const r = await n.send({ phone: p, resend: !!resend });
@@ -118,14 +131,17 @@ const VCTLOGIN = (() => {
     off(); tries = 0; mark('otp-screen');
     const n6 = cl() ? 6 : 4;
     O.go(`<section class="screen"><div class="head pad"><button class="back" id="bk" aria-label="${L('நம்பர் மாத்த', 'Change number')}">←</button><h2>${L('Verification code போடுங்க', 'Enter verification code')}</h2></div>
-     <div class="body pad" style="padding-top:8px"><p class="l2sent muted">${L('அனுப்பியது', 'Sent to')} <b>${mask(phone)}</b> · <button class="linkbtn" id="ch">${L('மாத்து', 'Edit')}</button></p>
+     <div class="body pad" style="padding-top:8px"><p class="l2sent muted">${mode === 'wa' ? `<b style="color:#128C4A">WhatsApp</b> · ` : ''}${L('அனுப்பியது', 'Sent to')} <b>${mask(phone)}</b> · <button class="linkbtn" id="ch">${L('மாத்து', 'Edit')}</button></p>
+      ${mode === 'wa' ? `<p class="muted" style="margin:0;font-size:14px">${L('WhatsApp-ல வந்த code இங்கே தானா வரும். வரலைன்னா WhatsApp-ல "Copy code" அழுத்தி இங்கே paste பண்ணுங்க.', 'The code from WhatsApp fills in here. If not, tap "Copy code" in WhatsApp and paste it here.')}</p>` : ''}
       <div class="otp" id="l2otp">${[...Array(n6).keys()].map(i => `<input id="o${i}" inputmode="numeric" maxlength="1" autocomplete="one-time-code" aria-label="OTP ${i + 1}">`).join('')}</div>
       <div class="err" id="e"></div>${cl() ? '' : `<div class="note">Demo OTP: 1234</div>`}
-      <div class="l2rs" id="rs"></div>${O.waOtp ? `<button class="btn ghost" id="l2wa">${L('WhatsApp-ல அனுப்பு', 'Send via WhatsApp')}</button>` : ''}</div></section>`, () => {
+      <div class="l2rs" id="rs"></div>${mode === 'wa' ? `<button class="btn ghost" id="l2sms" style="margin-top:6px">${L('WhatsApp இல்லையா? SMS-ல அனுப்பு', 'No WhatsApp? Send by SMS')}</button>` : ''}${O.waOtp ? `<button class="btn ghost" id="l2wa">${L('WhatsApp-ல அனுப்பு', 'Send via WhatsApp')}</button>` : ''}</div></section>`, () => {
       const ins = [...document.querySelectorAll('#l2otp input')];
       box = VCTOTP.bind(ins, n6, code => verify(code), () => err(''));
       document.getElementById('bk').onclick = document.getElementById('ch').onclick = () => { if (window.VCTOTP) VCTOTP.stop(); phoneScreen(false) };
       const wa = document.getElementById('l2wa'); if (wa) wa.onclick = () => O.waOtp(phone);
+      const sm = document.getElementById('l2sms'); if (sm) sm.onclick = () => { if (window.VCTOTP) VCTOTP.stop(); submit(phone, false, 'sms') };
+      if (mode === 'wa') { const pasteOn = () => { if (document.visibilityState === 'visible' && nat() && nat().clip) nat().clip().then(r => { const c = String(r && r.text || '').match(/\b\d{6}\b/); if (c) fillCode(c[0]) }).catch(() => { }) }; document.addEventListener('visibilitychange', pasteOn); listeners.push({ remove: () => document.removeEventListener('visibilitychange', pasteOn) }) }
       const n = nat();
       if (n && n.addListener) {
         Promise.resolve(n.addListener('code', e => { if (e && e.vid) cl().nativeVid(e.vid); mark('otp-autofilled'); fillCode(e && e.code) })).then(h => listeners.push(h));
@@ -144,7 +160,7 @@ const VCTLOGIN = (() => {
       if (!document.body.contains(rs)) { clearInterval(timer); return }
       if (s > 0) { rs.innerHTML = `<span class="muted">${L('மறுபடி அனுப்ப', 'Resend in')} ${s}s</span>`; s--; return }
       clearInterval(timer); rs.innerHTML = `<button class="linkbtn" id="rsb">${L('SMS மறுபடி அனுப்பு', 'Resend SMS')}</button>`;
-      document.getElementById('rsb').onclick = () => submit(phone, true);
+      document.getElementById('rsb').onclick = () => submit(phone, true, mode);
     };
     draw(); timer = setInterval(draw, 1000);
   }
@@ -152,7 +168,12 @@ const VCTLOGIN = (() => {
     if (verifying) return; verifying = true; busy(true);
     try {
       let u = null;
-      if (cl()) u = await cl().verifyOtp(code);
+      if (cl() && mode === 'wa') {
+        const r = await cl().call('otpVerify', { phone, code });
+        if (!r || !r.ok) throw { code: r && (r.why === 'wrong') ? 'auth/invalid-verification-code' : r && r.why === 'too-many' ? 'l2/too-many' : r && (r.why === 'expired' || r.why === 'no-otp') ? 'l2/expired' : 'l2/failed', left: r && r.left };
+        u = await cl().customLogin(r.token);
+      }
+      else if (cl()) u = await cl().verifyOtp(code);
       else if (code !== '1234') throw { code: 'auth/invalid-verification-code' };
       done(u);
     } catch (e) {
@@ -164,7 +185,9 @@ const VCTLOGIN = (() => {
         if (box) box.reset();
         if (tries >= LOCK_N) { ls.set('vct-otplock-' + phone, String(Date.now() + LOCK_MS)); off(); phoneScreen(false); err(L('5 தடவை தப்பான OTP. 10 நிமிஷம் கழிச்சு முயற்சி பண்ணுங்க', '5 wrong codes. Try again in 10 minutes')); return }
         err(L(`OTP தவறு. இன்னும் ${LOCK_N - tries} வாய்ப்பு`, `Wrong code. ${LOCK_N - tries} tries left`));
-      } else { if (box) box.reset(); err(cl() ? cl().errText(e, O.lang() === 'ta') : String(c)) }
+      } else if (c === 'l2/too-many') { ls.set('vct-otplock-' + phone, String(Date.now() + LOCK_MS)); off(); phoneScreen(false); err(L('5 தடவை தப்பான OTP. 10 நிமிஷம் கழிச்சு முயற்சி பண்ணுங்க', '5 wrong codes. Try again in 10 minutes')) }
+      else if (c === 'l2/expired') { if (box) box.reset(); err(L('இந்த code காலாவதி ஆயிடுச்சு. மறுபடி அனுப்புங்க', 'This code has expired. Please send again')) }
+      else { if (box) box.reset(); err(cl() && !String(c).startsWith('l2/') ? cl().errText(e, O.lang() === 'ta') : L('முடியலை. மறுபடி முயற்சி பண்ணுங்க', 'Could not sign in. Please try again')) }
     }
   }
   async function instant(idToken) {

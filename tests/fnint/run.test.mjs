@@ -384,3 +384,21 @@ test('loginCheck: driver app refuses unknown / blocked numbers before any SMS; 5
   assert.equal(JSON.parse(Buffer.from(nl.result.token.split('.')[1], 'base64url').toString()).uid, uid);
   assert.ok((await call('nativeLogin', { idToken: 'junk' })).error, 'a bad token is refused');
 });
+
+test('WhatsApp OTP: off → via none (SMS fallback); otpVerify: wrong / right → custom token for the phone user; 5 wrong ends it', async () => {
+  const { createHash } = await import('crypto');
+  const r0 = (await call('waOtpSend', { phone: '9999900090', app: 'customer', dev: 'wa1' })).result;
+  assert.equal(r0.ok, true); assert.equal(r0.via, 'none', 'WhatsApp OTP is off in waConfig → the app uses SMS');
+  const ph = '+919999900091', salt = 'abc123', put = async (x = {}) => db.doc(`otps/${ph}`).set({ h: createHash('sha256').update(salt + ':246810').digest('hex'), salt, exp: Date.now() + 300e3, tries: 0, ...x });
+  await put();
+  const w = (await call('otpVerify', { phone: '9999900091', code: '111111' })).result; assert.equal(w.why, 'wrong'); assert.equal(w.left, 4);
+  assert.equal((await db.doc(`otps/${ph}`).get()).data().tries, 1);
+  const ok = (await call('otpVerify', { phone: '9999900091', code: '246810' })).result; assert.equal(ok.ok, true, JSON.stringify(ok));
+  assert.equal((await db.doc(`otps/${ph}`).get()).exists, false, 'used once');
+  const uid = JSON.parse(Buffer.from(ok.token.split('.')[1], 'base64url').toString()).uid;
+  assert.equal((await admin.auth().getUser(uid)).phoneNumber, ph);
+  assert.equal((await call('otpVerify', { phone: '9999900091', code: '246810' })).result.why, 'no-otp', 'not twice');
+  await put({ tries: 4 }); assert.equal((await call('otpVerify', { phone: '9999900091', code: '000000' })).result.why, 'too-many');
+  assert.equal((await db.doc(`otps/${ph}`).get()).exists, false);
+  await put({ exp: Date.now() - 1 }); assert.equal((await call('otpVerify', { phone: '9999900091', code: '246810' })).result.why, 'expired');
+});
