@@ -61,6 +61,10 @@ const VCTLOGIN = (() => {
     });
   }
   // via: 'wa' (default, our own OTP on WhatsApp) or 'sms' (Firebase SMS: the fallback, or when WhatsApp is not set up)
+  // WhatsApp OTP first: OFF until Meta allows the vct_otp authentication template (29 Nov: "no permission to create").
+  // Turn on with WA_OTP = true in a release, together with waConfig/main.otp=true and the waOtpSend/otpVerify deploy.
+  const WA_OTP = false;
+  const waFirst = () => WA_OTP || window.VCT_WA_OTP === true;   // tests switch it on per page
   async function submit(p, resend, via) {
     p = strip(p);
     if (!okPhone(p)) { err(L('சரியான 10 இலக்க மொபைல் நம்பர் போடுங்க (6–9-ல தொடங்கணும்)', 'Enter a valid 10-digit mobile number (starts with 6–9)')); return }
@@ -71,7 +75,7 @@ const VCTLOGIN = (() => {
     try {
       if (cl()) {
         let ck = null;
-        if (via !== 'sms') {
+        if (via !== 'sms' && waFirst()) {
           try { ck = await cl().call('waOtpSend', { phone: p, app: O.app, dev: dev(), lang: O.lang() }) } catch (e) { ck = null; console.warn('waOtpSend', e) }
           if (ck && ck.ok === false) { busy(false); sending = false; return refused(ck) }
           if (ck && ck.via === 'wa') {
@@ -87,9 +91,15 @@ const VCTLOGIN = (() => {
         }
         const n = nat();
         if (n) {
-          const r = await n.send({ phone: p, resend: !!resend });
+          // Android "Allow" popup (SMS User Consent, plugin SmsOtp): Firebase's SMS carries no app hash, so its own reader
+          // never fires; this one reads the single SMS after the person taps Allow. Started BEFORE the send; a resend replaces it.
+          const consent = window.VCTOTP ? VCTOTP.native() : null;
+          let r;
+          try { r = await n.send({ phone: p, resend: !!resend }) } catch (e) { if (window.VCTOTP) VCTOTP.stop(); throw e }
           mark('otp-sent');
           if (r && r.vid) cl().nativeVid(r.vid);
+          if (r && r.instant) { if (window.VCTOTP) VCTOTP.stop() }
+          else if (consent) consent.then(c => { if (c) { mark('otp-autofilled'); fillCode(c) } });
         } else {
           const consent = !resend && window.VCTOTP ? VCTOTP.native() : null;
           await cl().sendOtp(p); mark('otp-sent');
