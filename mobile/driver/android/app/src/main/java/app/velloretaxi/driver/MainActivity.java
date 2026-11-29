@@ -15,11 +15,19 @@ public class MainActivity extends BridgeActivity {
     private final Handler h = new Handler(Looper.getMainLooper());
     private final Runnable back = this::backIfReopened;
 
-    void backIfReopened() { runOnUiThread(() -> { if (reopened) { reopened = false; h.removeCallbacks(back); moveTaskToBack(true); } }); }
+    /* 1.0.31: only while the driver is ON, and never once the person has opened or touched the app themselves.
+       Owner's 29 Nov recording: the app went behind the home screen by itself while the OTP "Allow" popup was up. */
+    void backIfReopened() { runOnUiThread(() -> { if (reopened && DutyService.isOn(this)) { reopened = false; h.removeCallbacks(back); moveTaskToBack(true); } else userHere(); }); }
+
+    private void userHere() { reopened = false; h.removeCallbacks(back); }
 
     private void readIntent(Intent i) {
         if (i != null && i.getBooleanExtra(DutyService.EXTRA_BG, false)) { reopened = true; i.removeExtra(DutyService.EXTRA_BG); h.removeCallbacks(back); h.postDelayed(back, 15000); }
+        else if (i != null) userHere();   // opened by the person (app icon, notification): stay in front
     }
+
+    @Override
+    public void onUserInteraction() { super.onUserInteraction(); if (reopened) userHere(); }
 
     @Override
     protected void onNewIntent(Intent intent) { super.onNewIntent(intent); readIntent(intent); }
