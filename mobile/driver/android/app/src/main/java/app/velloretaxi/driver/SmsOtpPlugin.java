@@ -74,6 +74,9 @@ public class SmsOtpPlugin extends Plugin {
                 }
                 if (pending == null) return;
                 unregister();
+                // 1.0.33: open Google's popup INSIDE our task. With "new task" flags Android puts our app behind the home screen
+                // (owner's 29 Nov recordings: screen went black, popup over the home screen) and cancels the result at once.
+                consent.removeFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_MULTIPLE_TASK | Intent.FLAG_ACTIVITY_NEW_DOCUMENT);
                 try { startActivityForResult(pending, consent, "onConsent"); } catch (Exception e) { finish(null); }
             }
         };
