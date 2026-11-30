@@ -336,7 +336,8 @@ test('booking funnel rows: anonymous, fixed shape, staff-only read', async () =>
   await assertFails(addDoc(collection(as.anon(), 'events'), { ...lg, step: 'login_failed', why: 5 }));
   await assertFails(addDoc(collection(as.anon(), 'events'), { ...lg, step: 'login_failed', why: 'send:9876543210' }));   // a mobile number
   await assertFails(addDoc(collection(as.anon(), 'events'), { ...ok, src: '9876543210' }));
-  await assertFails(addDoc(collection(as.anon(), 'events'), { ...ok, sid: 'ab9876543210' }));
+  // sid is a random visit id: no number pattern check on it (a random id can, rarely, hold 10 digits in a row) — length limits only
+  await assertSucceeds(addDoc(collection(as.anon(), 'events'), { ...ok, sid: 'ab9876543210' }));
   await assertFails(addDoc(collection(as.anon(), 'events'), { ...lg, step: 'otp_sent', ua: 'Mozilla' }));          // unknown field
   await assertFails(addDoc(collection(as.anon(), 'events'), { ...ok, phone: '9999900001' }));
   await assertFails(addDoc(collection(as.anon(), 'events'), { ...ok, app: 'driver' }));

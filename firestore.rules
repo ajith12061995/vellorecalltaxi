@@ -436,7 +436,6 @@ service cloud.firestore {
         && newData().get('why', '') is string && newData().get('why', '').size() <= 60
         && !newData().get('why', '').matches('.*[6-9][0-9]{9}.*')
         && newData().sid is string && newData().sid.size() >= 6 && newData().sid.size() <= 24
-        && !newData().sid.matches('.*[6-9][0-9]{9}.*')
         && newData().src is string && newData().src.size() <= 20
         && !newData().src.matches('.*[6-9][0-9]{9}.*')
         && newData().v is string && newData().v.size() <= 8
