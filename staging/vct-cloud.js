@@ -24,6 +24,11 @@ if (VCT_ENV === 'staging' && typeof document !== 'undefined') {
 // App Check first, so every database / function call carries the proof that it comes from our site.
 // Loaded only when a site key is set; a failure here never stops the app (the server decides what to enforce).
 let appCheckOn = false;
+// v165 (30 Nov 2026): the website's SMS login check (reCAPTCHA v2, RecaptchaVerifier) is started only after App Check's own
+// reCAPTCHA (Enterprise) has finished loading — or after APPCHECK_WAIT_MS. Loaded at the same time, the first verifier failed
+// with auth/internal-error (3 of 19 runs; every run when the App Check script was 4 s late). See docs/BUGS.md #2.
+const APPCHECK_WAIT_MS = 8000;
+let appCheckReady = Promise.resolve();
 // Inside the Play Store app (2-tap login build) the proof comes from Google Play Integrity through the VctAuth plugin.
 const natAuth = (() => { try { const C = window.Capacitor; return C && C.isNativePlatform && C.isNativePlatform() && C.isPluginAvailable && C.isPluginAvailable('VctAuth') ? C.Plugins.VctAuth : null; } catch (e) { return null; } })();
 if (APPCHECK_SITE_KEY || natAuth) {
@@ -32,8 +37,10 @@ if (APPCHECK_SITE_KEY || natAuth) {
     const provider = natAuth
       ? new ac.CustomProvider({ getToken: async () => { const t = await natAuth.appCheck(); return { token: t.token, expireTimeMillis: t.exp }; } })
       : new ac.ReCaptchaEnterpriseProvider(APPCHECK_SITE_KEY);
-    ac.initializeAppCheck(app, { provider, isTokenAutoRefreshEnabled: true });
+    const appCheck = ac.initializeAppCheck(app, { provider, isTokenAutoRefreshEnabled: true });
     appCheckOn = true;
+    // the Play Store app (native provider) loads no reCAPTCHA and signs in natively: nothing to wait for there
+    if (!natAuth) appCheckReady = Promise.race([ac.getToken(appCheck, false).then(() => { }, () => { }), new Promise(r => setTimeout(r, APPCHECK_WAIT_MS))]);
   } catch (e) { console.warn('app check', e); }
 }
 const auth = getAuth(app);
@@ -44,7 +51,7 @@ let db;
 try { db = initializeFirestore(app, { localCache: persistentLocalCache({ tabManager: persistentMultipleTabManager() }) }); }
 catch (e) { console.warn('offline cache off', e); db = getFirestore(app); }
 
-let natVid = null, verifier = null, confirmation = null, verifierUsed = false, verifierReady = null;
+let natVid = null, verifier = null, confirmation = null, verifierUsed = false, verifierReady = null, prepRun = 0;
 // v163: a failed security check is written to the `errors` list (stage, error code, first stack lines) through core/report.js.
 // Logging only: nothing in the sign-in steps changes.
 const otpLog = (stage, e) => { try { window.dispatchEvent(new ErrorEvent('error', { message: ('otp ' + stage + ': ' + String((e && (e.code || e.message)) || e) + (e && e.stack ? ' | ' + String(e.stack).split('\n').slice(0, 4).join(' < ') : '')).slice(0, 900), filename: 'vct-cloud.js', lineno: 0 })); } catch (_) {} };
@@ -106,21 +113,25 @@ const api = {
   // Get the invisible security check ready while the person types the number, so "Send OTP" goes out at once.
   // Safe to call many times; never throws.
   prepOtp() {
-    if (verifier && !verifierUsed) return verifierReady || Promise.resolve();
-    try { if (verifier) verifier.clear(); } catch (e) {}
-    try {
+    if (verifierReady && !verifierUsed) return verifierReady;   // one check in preparation or ready and unused
+    verifierUsed = false; const run = ++prepRun;
+    verifierReady = appCheckReady.then(() => {
+      if (run !== prepRun) return;
+      try { if (verifier) verifier.clear(); } catch (e) {}
+      verifier = null;
       recaptchaBox().innerHTML = '<div id="vct-recaptcha-inner"></div>';
-      verifier = new RecaptchaVerifier(auth, 'vct-recaptcha-inner', { size: 'invisible' });
-      verifierUsed = false;
-      verifierReady = verifier.render().catch((e) => { console.warn('otp prep', e); otpLog('prep-render', e); verifier = null; });
-    } catch (e) { console.warn('otp prep', e); otpLog('prep-create', e); verifier = null; verifierReady = null; }
-    return verifierReady || Promise.resolve();
+      const v = new RecaptchaVerifier(auth, 'vct-recaptcha-inner', { size: 'invisible' });
+      verifier = v;
+      return v.render().then(() => { }, (e) => { console.warn('otp prep', e); otpLog('prep-render', e); if (verifier === v) verifier = null; });
+    }).catch((e) => { console.warn('otp prep', e); otpLog('prep-create', e); verifier = null; });
+    return verifierReady;
   },
   // phone10: 10 digits without +91
   async sendOtp(phone10) {
     if (!verifier || verifierUsed) api.prepOtp();
     if (verifierReady) await verifierReady;
-    if (!verifier) {   // preparing failed: one fresh try, errors go to the caller as before
+    if (!verifier) {   // preparing failed: one fresh try (App Check has finished by now), errors go to the caller as before
+      await appCheckReady;
       recaptchaBox().innerHTML = '<div id="vct-recaptcha-inner"></div>';
       verifier = new RecaptchaVerifier(auth, 'vct-recaptcha-inner', { size: 'invisible' });
     }
