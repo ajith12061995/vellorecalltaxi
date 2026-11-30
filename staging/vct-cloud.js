@@ -25,7 +25,7 @@ if (VCT_ENV === 'staging' && typeof document !== 'undefined') {
 // Loaded only when a site key is set; a failure here never stops the app (the server decides what to enforce).
 let appCheckOn = false;
 // v165 (30 Nov 2026): the website's SMS login check (reCAPTCHA v2, RecaptchaVerifier) is started only after App Check's own
-// reCAPTCHA (Enterprise) has finished loading — or after APPCHECK_WAIT_MS. Loaded at the same time, the first verifier failed
+// reCAPTCHA (Enterprise) script has finished loading — or after APPCHECK_WAIT_MS. Loaded at the same time, the first verifier failed
 // with auth/internal-error (3 of 19 runs; every run when the App Check script was 4 s late). See docs/BUGS.md #2.
 const APPCHECK_WAIT_MS = 8000;
 let appCheckReady = Promise.resolve();
@@ -40,7 +40,17 @@ if (APPCHECK_SITE_KEY || natAuth) {
     const appCheck = ac.initializeAppCheck(app, { provider, isTokenAutoRefreshEnabled: true });
     appCheckOn = true;
     // the Play Store app (native provider) loads no reCAPTCHA and signs in natively: nothing to wait for there
-    if (!natAuth) appCheckReady = Promise.race([ac.getToken(appCheck, false).then(() => { }, () => { }), new Promise(r => setTimeout(r, APPCHECK_WAIT_MS))]);
+    // Wait for the reCAPTCHA Enterprise script itself (grecaptcha.enterprise.execute), not for an App Check token: a token
+    // saved from an earlier visit comes back at once while that script is still loading (measured 30 Nov), and the race stays.
+    if (!natAuth) appCheckReady = new Promise(res => {
+      const t0 = Date.now();
+      const iv = setInterval(() => {
+        const g = window.grecaptcha, e = g && g.enterprise;
+        if (e && typeof e.execute === 'function') { clearInterval(iv); try { e.ready(() => res()); } catch (x) { res(); } }
+        else if (Date.now() - t0 > APPCHECK_WAIT_MS) { clearInterval(iv); res(); }
+      }, 100);
+    });
+    void appCheck;
   } catch (e) { console.warn('app check', e); }
 }
 const auth = getAuth(app);
