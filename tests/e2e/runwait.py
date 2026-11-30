@@ -18,9 +18,9 @@ async def main():
         for i,d in enumerate('123456'):await C.locator(f'#o{i}').fill(d)
         await pg.wait_for_timeout(800);await C.locator('body').evaluate("()=>{S.name='Priya';save();saveProfile({})}");await pg.wait_for_timeout(2000)
         await cf.evaluate("S.lang='en';S.dest='cmc';S.veh='sedan';S.pay='cash';fareScreen()");await pg.wait_for_timeout(1000)
-        # two sedans switched ON near the pickup (their phones quiet), one far away, one auto
+        # two sedans switched ON near the pickup (phones reporting), one far away, one auto (30 Nov: only live phones count)
         await pg.evaluate("""()=>{const w=document.getElementById('c').contentWindow,pu=w.eval('P[S.from]'),G=w.eval('VGEO').gh,t=Date.now();
-          const c=(id,lat,lon,o)=>MOCK.store.set('cars/'+id,{lat,lon,gh:G(lat,lon),online:false,on:true,busy:false,veh:'sedan',updatedAt:{__ms:t-3600e3},...o});
+          const c=(id,lat,lon,o)=>MOCK.store.set('cars/'+id,{lat,lon,gh:G(lat,lon),online:false,on:true,busy:false,veh:'sedan',updatedAt:{__ms:t-30000},...o});
           c('s1',pu.lat+0.005,pu.lon);c('s2',pu.lat,pu.lon+0.01);c('far',pu.lat+0.06,pu.lon);c('a1',pu.lat+0.003,pu.lon,{veh:'auto'});MOCK.notify&&MOCK.notify()}""")
         await cf.evaluate("NEARKEY='';watchNear()");await pg.wait_for_timeout(1200)
         await C.locator('#bookb').click();await pg.wait_for_timeout(2500)
