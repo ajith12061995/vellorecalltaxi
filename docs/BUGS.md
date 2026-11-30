@@ -7,7 +7,7 @@ Rules (owner, 30 Nov 2026): research first, fix after approval; one item per rel
 | # | Bug | Status | Release | Test |
 |---|---|---|---|---|
 | 1 | Pickup name lookup rejected by Google (`revGeo google-places: INVALID_ARGUMENT`) | Fixed, 48 h watch until 2 Dec 15:10 | v162 | `tests/unit/nearname.test.js` |
-| 2 | Website login: reCAPTCHA errors, endless spinner | Measuring (v163); fixes planned v164, v165 | v163 → v165 | `tests/e2e/runlogin3.py` |
+| 2 | Website login: reCAPTCHA errors, endless spinner | v163 LIVE 30 Nov 17:32 (measuring); fixes planned v164, v165 | v163 → v165 | `tests/e2e/runlogin3.py` |
 
 ## 1. Pickup name lookup — `revGeo google-places: INVALID_ARGUMENT` (FIXED in v162, 30 Nov 2026 15:10 IST)
 - Evidence: 165 rows in `errors` over 7 days, 12 users, customer app v102–v161.
@@ -46,3 +46,20 @@ Applies to the website only. The Play Store apps use native 2-tap login (no reCA
 - v165 — `already rendered` fix, only after v163 data shows where it happens.
 - After v164: separate dev Firebase project (vellore-taxi-dev) so tests never touch live or trigger Google puzzles.
 - After v163: before/after login conversion for 7 days, in-app against Chrome.
+
+### v163 deploy record (30 Nov 2026)
+- Rules published 17:2x IST from the Firebase console (Cloud Shell sign-in failed). Live rules sha256 prefix adc8f565309e0f19
+  (was 076cedd51ee16792). Rollback: paste `firestore.rules` from branch `backup-pre-v163` and Publish.
+- sid check: v162 and v163 make sid the same way (8 random base-36 chars + last 4 of Date.now in base 36; fallback 10 random
+  base-36 chars). 1,000 of each: 0 rejected. 20,000,000 fallback ids: 28 matched the mobile-number pattern → the pattern check
+  on sid was dropped before publishing (kept on why and src).
+- Site v163 live 17:32 IST (main 6bfa00e). Backup branch `backup-pre-v163` = 80c83ac (v162).
+- Live checks 17:33–17:35: real v163 code wrote login_screen_shown, otp_requested, otp_challenge (br=chrome, server ts);
+  a v162-shape row (no br, no ts) accepted; anonymous client: v163 rows accepted, bad browser / made-up time / app=driver
+  rejected, read denied; login step without ts rejected; `why` holding a mobile number rejected; a forced send failure
+  (code auth/vct-verify-test, this tab only) showed the error to the user, cleared the spinner, wrote login_failed and an
+  `errors` row that Office → Settings → errors shows correctly.
+- DEFECT found live: on a phone-size screen Google's picture puzzle (392×572 on a 532×586 view) covers our help card while it
+  is open; the card is seen only after the puzzle is closed. Events still record otp_challenge. Not fixed yet (owner decides).
+- Driver app: core/funnel.js is not on the driver page, so driver login steps write no `events` rows (only the in-memory
+  VCTLOGIN.marks() and the Android diag log in diag/{device}).
