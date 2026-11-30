@@ -963,9 +963,9 @@ function soonAt(vid,pu){pu=pu||P[S.from];if(!pu||pu.lat==null)return 0;const now
 const LIVEMS=3*60e3;
 /* the small pill on the home map: "N vehicles nearby" when there are live vehicles, otherwise a call-office chip (never "0") */
 function nearChip(){const nb=document.getElementById('nbc');if(!nb)return;
-  if(NEAR.length){nb.hidden=false;nb.removeAttribute('href');nb.innerHTML=`<i class="dot"></i> ${NEAR.length} ${t('nearby')}`;return}
+  if(NEAR.length){nb.hidden=false;nb.removeAttribute('href');nb.innerHTML=`<i class="dot"></i> ${NEAR.length} ${NEAR.length===1?L('வண்டி அருகில்','vehicle nearby'):t('nearby')}`;return}
   if(CL&&CFG.office){nb.hidden=false;nb.setAttribute('href','tel:+91'+CFG.office);nb.innerHTML=`${X('phone',13)} ${L('வண்டிக்கு Office-ஐ அழை','Call office for a ride')}`;return}
-  nb.hidden=true}
+  nb.hidden=true;nb.removeAttribute('href');nb.innerHTML=''}
 function freeNear(vid,pu){pu=pu||P[S.from];return NEAR.some(n=>n.veh===vid&&hav(n,pu)<=NEARKM)}
 /* only drivers in the 3x3 block of ~5 km map cells around the pickup are read (not every driver everywhere) */
 function watchNear(){if(!CL)return; /* also for visitors who have not signed in yet: they see the vehicles around before booking */const c=P[S.from]||P.home;if(!c||c.lat==null)return;
@@ -979,7 +979,7 @@ function watchNear(){if(!CL)return; /* also for visitors who have not signed in 
     NEAR=Object.values(per).flat().filter(d=>{if(d.busy||d.lat==null||d.pwr==='off')return false;
         const on=d.on===true||(d.on==null&&d.online===true);if(!on)return false;
         const u=CL.toMs(d.updatedAt),sn=seen[d.id];
-        return (u&&now-u<LIVEMS)||(sn&&sn.moved&&now-sn.at<LIVEMS)})
+        return (u&&now-u<LIVEMS&&u-now<10*60e3)||(sn&&sn.moved&&now-sn.at<LIVEMS)})   // a phone clock far behind proves nothing
       .map(d=>({id:d.id,lat:d.lat,lon:d.lon,veh:d.veh||'car',fresh:true,rot:([...d.id].reduce((a,c)=>a+c.charCodeAt(0),0)*37)%360}));
     nearChip()};
   const uns=cells.map(cell=>F().onSnapshot(F().query(F().collection(CL.db,'cars'),F().where('gh','>=',cell),F().where('gh','<',cell+'~')),
