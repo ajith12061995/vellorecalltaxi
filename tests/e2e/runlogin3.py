@@ -1,6 +1,8 @@
 # v163 (30 Nov 2026): login measurement + "never an endless spinner" on the website login.
 # - funnel rows: login_screen_shown, otp_requested, otp_sent, login_failed (+reason), login_success, otp_slow, otp_challenge, each with the browser kind (br)
-# - Send OTP waiting > 10 s (test: 1.2 s) → help card with "Try again"; Google's picture puzzle open → "Complete the security check"
+# - Send OTP waiting > 10 s (test: 1.2 s) → help card with "Try again"
+# - v164: Google's picture puzzle open → never covered: only a small hint in free space; closed/expired without the OTP → card at once;
+#   failed send → Chrome / app / Try again under the error line
 # - inside the Facebook browser: the app banner on the login screen, "Open in Chrome" + Play Store buttons on the help card
 # - a failed send is written to `errors` with stage, code, browser kind, puzzle flag
 # The sign-in steps themselves are unchanged (runlogin2 covers them).
@@ -67,22 +69,36 @@ async def main():
         e=await pg.evaluate(EV)
         check('rows say br = fb',e and all(x.get('br')=='fb' for x in e),[x.get('br') for x in e])
         await cf.evaluate("APPGET.setPlay({on:true,cust:'https://play.google.com/store/apps/details?id=app.velloretaxi'})")
-        await cf.evaluate(HANG)
+        await cf.evaluate(HANG);await cf.evaluate("window.VCT_CHX_MS=600")
         await C.locator('#ph').fill('9999900002');await C.locator('#go').click();await pg.wait_for_timeout(300)
-        await cf.evaluate("(()=>{const d=document.createElement('div');d.id='fakech';d.style.cssText='position:fixed;top:120px;left:20px;z-index:99999';d.innerHTML='<div><iframe src=\"about:blank#/bframe\" style=\"width:300px;height:400px\"></iframe></div>';document.body.appendChild(d)})()")
-        await pg.wait_for_timeout(900)
-        t=await C.locator('.l2help').inner_text() if await C.locator('.l2help').count() else ''
-        check('picture puzzle open → "Complete the security check"','security check' in t,t)
-        hc=await C.locator('#l2chrome').get_attribute('href') if await C.locator('#l2chrome').count() else ''
-        hp=await C.locator('#l2play').get_attribute('href') if await C.locator('#l2play').count() else ''
-        check('help card: Open in Chrome (intent link) + Play Store + Try again',str(hc).startswith('intent://') and 'package=com.android.chrome' in str(hc) and str(hp).startswith('https://play.google.com/') and await C.locator('#l2again').count()==1,[hc[:40],hp])
+        # Google's picture puzzle, phone size: fills almost the whole screen (seen live 30 Nov: 392x572 on a 532x586 view)
+        PZ="([t,h])=>{const o=document.getElementById('fakech');if(o)o.remove();const d=document.createElement('div');d.id='fakech';d.style.cssText='position:fixed;top:'+t+'px;left:20px;z-index:2000000000';d.innerHTML='<div><iframe src=\"about:blank#/bframe\" style=\"width:392px;height:'+h+'px;border:0;display:block\"></iframe></div>';document.body.appendChild(d)}"
+        vh=await cf.evaluate("innerHeight")
+        await cf.evaluate(PZ,[1,vh-12]);await pg.wait_for_timeout(900)
+        check('puzzle open: our card is NOT shown (it would sit behind the puzzle)',await C.locator('.l2help').count()==0)
+        check('puzzle filling the screen: no hint either (no free room, nothing put over the puzzle)',await C.locator('#l2hint').count()==0)
         st=[x['step'] for x in await pg.evaluate(EV)]
         check('otp_challenge recorded',st.count('otp_challenge')==1,st)
-        await cf.evaluate("document.getElementById('fakech').remove()");await pg.wait_for_timeout(1600)
+        await cf.evaluate(PZ,[120,400]);await pg.wait_for_timeout(900)
+        hr=await cf.evaluate("(()=>{const h=document.getElementById('l2hint');if(!h)return null;const a=h.getBoundingClientRect(),b=document.querySelector('#fakech iframe').getBoundingClientRect();return {txt:h.textContent,pe:getComputedStyle(h).pointerEvents,overlap:!(a.bottom<=b.top||a.top>=b.bottom||a.right<=b.left||a.left>=b.right)}})()")
+        check('puzzle with room around it: small hint shown, not overlapping the puzzle, takes no taps',hr and 'image check' in hr['txt'] and hr['overlap']==False and hr['pe']=='none',hr)
+        check('still no card while the puzzle is open',await C.locator('.l2help').count()==0)
+        await cf.evaluate("document.getElementById('fakech').remove()");await pg.wait_for_timeout(1400)
         t=await C.locator('.l2help').inner_text() if await C.locator('.l2help').count() else ''
-        check('puzzle closed without an answer → still not an endless spinner ("taking long")','taking long' in t,t)
+        check('puzzle closed/expired, OTP not sent → our card at once: "did not finish"','did not finish' in t and await C.locator('#l2hint').count()==0,t)
+        hc=await C.locator('#l2chrome').get_attribute('href') if await C.locator('#l2chrome').count() else ''
+        hp=await C.locator('#l2play').get_attribute('href') if await C.locator('#l2play').count() else ''
+        check('card: Open in Chrome (intent link) + Play Store + Try again',str(hc).startswith('intent://') and 'package=com.android.chrome' in str(hc) and str(hp).startswith('https://play.google.com/') and await C.locator('#l2again').count()==1,[hc[:40],hp])
+        await cf.evaluate(PZ,[120,400]);await pg.wait_for_timeout(900)
+        check('puzzle opens again → card goes away, hint back',await C.locator('.l2help').count()==0 and await C.locator('#l2hint').count()==1)
+        st=[x['step'] for x in await pg.evaluate(EV)]
+        check('otp_challenge still counted once a visit',st.count('otp_challenge')==1,st)
+        await cf.evaluate("document.getElementById('fakech').remove()");await pg.wait_for_timeout(1400)
         await cf.evaluate("__no({code:'auth/internal-error',message:'x',stack:'Error: x\\n at a\\n at b'})");await pg.wait_for_timeout(900)
         check('send fails → spinner and card gone, an error line is shown',await C.locator('#l2over').count()==0 and len((await C.locator('#e').inner_text()).strip())>0)
+        fh=await C.locator('#l2fh').inner_text() if await C.locator('#l2fh').count() else ''
+        check('failed send: Chrome + app + Try again under the error line',await C.locator('#l2fh a[href^="intent://"]').count()==1 and await C.locator('#l2fh a[href^="https://play.google.com/"]').count()==1 and await C.locator('#l2fagain').count()==1,fh)
+        check('no hint or card left behind after the failure',await C.locator('#l2hint').count()==0 and await C.locator('.l2help').count()==0)
         e=await pg.evaluate(EV);f=[x for x in e if x['step']=='login_failed']
         check('login_failed with reason send:auth/internal-error',len(f)==1 and f[0].get('why')=='send:auth/internal-error' and f[0].get('br')=='fb',f)
         er=[x for x in await pg.evaluate(ER) if str(x.get('msg','')).startswith('login send: auth/internal-error')]

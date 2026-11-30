@@ -45,8 +45,10 @@ const VCTLOGIN = (() => {
   const ev = (s, why) => { try { if (window.VCTF) window.VCTF(s, why) } catch (e) { } };   // funnel rows (customer app only)
   const inApp = () => /FBAN|FBAV|FB_IAB|FBIOS|Instagram|WhatsApp/i.test(navigator.userAgent || '');
   // Google's picture puzzle ("select all images…") is open on the page
-  const challengeOpen = () => { try { return [...document.querySelectorAll('iframe[src*="/bframe"]')].some(f => { const r = f.getBoundingClientRect(); if (r.width < 100 || r.height < 100 || r.top < -2000) return false;
-    for (let p = f.parentElement, i = 0; p && i < 3; p = p.parentElement, i++) { const c = getComputedStyle(p); if (c.visibility === 'hidden' || c.display === 'none' || c.opacity === '0') return false } return true }) } catch (e) { return false } };
+  const puzzleBox = () => { try { for (const f of document.querySelectorAll('iframe[src*="/bframe"]')) { const r = f.getBoundingClientRect(); if (r.width < 100 || r.height < 100 || r.top < -2000) continue;
+    let vis = true; for (let p = f.parentElement, i = 0; p && i < 3; p = p.parentElement, i++) { const c = getComputedStyle(p); if (c.visibility === 'hidden' || c.display === 'none' || c.opacity === '0') { vis = false; break } }
+    if (vis) return r } } catch (e) { } return null };
+  const challengeOpen = () => !!puzzleBox();
   // one line in Office → errors for every failed send / verify: stage, error code, puzzle open or not, browser kind, seconds, stack
   function failLog(stage, e, t0) { try { const c = String((e && (e.code || e.message)) || e || '');
     const st = e && e.stack ? ' | ' + String(e.stack).split('\n').slice(0, 4).join(' < ') : '';
@@ -58,21 +60,47 @@ const VCTLOGIN = (() => {
     if (!h) { h = document.createElement('div'); h.className = 'l2help'; h.setAttribute('role', 'alert'); o.appendChild(h) }
     o.classList.add('l2top'); h.dataset.k = kind;
     const lk = window.APPGET && window.APPGET.links ? window.APPGET.links() : {};
-    h.innerHTML = `<b>${kind === 'ch' ? L('பாதுகாப்பு சோதனையை முடிங்க', 'Complete the security check') : L('OTP அனுப்ப நேரம் ஆகுது', 'Sending the OTP is taking long')}</b>
-      <small>${kind === 'ch' ? L('படங்களைத் தேர்ந்தெடுத்து Verify அழுத்துங்க. முடியலைன்னா கீழே உள்ளதை முயற்சி பண்ணுங்க.', 'Pick the pictures and tap Verify. If that does not work, try one of these.')
+    h.innerHTML = `<b>${kind === 'chx' ? L('படச் சோதனை முடியலை', 'The image check did not finish') : L('OTP அனுப்ப நேரம் ஆகுது', 'Sending the OTP is taking long')}</b>
+      <small>${kind === 'chx' ? L('OTP இன்னும் அனுப்பப்படலை. மறுபடி முயற்சி பண்ணுங்க, அல்லது கீழே உள்ளதை பயன்படுத்துங்க.', 'The OTP has not been sent yet. Try again, or use one of these.')
         : L('Internet மெதுவா இருக்கலாம். கொஞ்சம் காத்திருங்க, அல்லது கீழே உள்ளதை முயற்சி பண்ணுங்க.', 'The internet may be slow. Wait a little, or try one of these.')}</small>
       <div class="l2hb">${lk.play ? `<a id="l2play" href="${esc(lk.play)}">${L('App-ஐ download பண்ணுங்க', 'Get our app')}</a>` : ''}${lk.chrome ? `<a id="l2chrome" href="${esc(lk.chrome)}">${L('Chrome-ல திற', 'Open in Chrome')}</a>` : ''}<button type="button" id="l2again">${L('மறுபடி முயற்சி', 'Try again')}</button></div>`;
     h.querySelector('#l2again').onclick = () => { try { location.reload() } catch (e) { } };
   }
-  // while the website waits for the SMS to be sent: puzzle open → say so; more than 10 s → say so. Returns the stop function.
+  // v164: a one-line hint while Google's picture puzzle is open. It never covers the puzzle: it goes in the free space above or
+  // below it, takes no taps (pointer-events: none), and is hidden when the puzzle leaves no room (very short screens).
+  function hint(r) {
+    let el = document.getElementById('l2hint');
+    if (!r) { if (el) el.remove(); return }
+    const H = 40, vh = window.innerHeight || 0, top = r.top >= H + 6 ? Math.max(4, r.top - H - 4) : vh - r.bottom >= H + 6 ? r.bottom + 4 : -1;
+    if (top < 0) { if (el) el.remove(); return }
+    if (!el) { el = document.createElement('div'); el.id = 'l2hint'; el.setAttribute('role', 'status'); document.body.appendChild(el) }
+    el.textContent = L('OTP பெற படச் சோதனையை முடிங்க', 'Complete the image check to get the OTP');
+    el.style.cssText = `position:fixed;left:50%;transform:translateX(-50%);top:${Math.round(top)}px;height:${H}px;max-width:94vw;box-sizing:border-box;padding:0 14px;display:flex;align-items:center;justify-content:center;border-radius:20px;background:#0B4A36;color:#fff;font:600 14px/1.2 system-ui,sans-serif;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;pointer-events:none;z-index:2147483646;box-shadow:0 4px 14px rgba(0,0,0,.25)`;
+  }
+  // while the website waits for the SMS to be sent:
+  //  - puzzle open → only the small hint (our card would be hidden behind Google's puzzle on a phone, so it is not shown)
+  //  - puzzle closed / expired and the OTP still not sent after 1.5 s → our card at once ("did not finish" + Chrome / app / Try again)
+  //  - no puzzle and more than 10 s → "taking long" card
+  // Returns the stop function.
   function sendWatch() {
-    const t0 = Date.now(), SLOW = +window.VCT_SLOW_MS || 10000; let shown = '';
+    const t0 = Date.now(), SLOW = +window.VCT_SLOW_MS || 10000, GRACE = +window.VCT_CHX_MS || 1500; let shown = '', seenCh = false, closedAt = 0;
     const iv = setInterval(() => {
-      const ch = challengeOpen();
-      if (ch) { if (shown !== 'ch') { shown = 'ch'; ev('otp_challenge'); help('ch') } }
+      const r = puzzleBox();
+      if (r) { if (!seenCh) { seenCh = true; ev('otp_challenge') } closedAt = 0; if (shown) { shown = ''; help('') } hint(r); return }
+      hint(null);
+      if (seenCh) { if (!closedAt) closedAt = Date.now(); if (Date.now() - closedAt >= GRACE && shown !== 'chx') { shown = 'chx'; help('chx') } }
       else if (Date.now() - t0 > SLOW && shown !== 'slow') { shown = 'slow'; ev('otp_slow'); help('slow') }
     }, 500);
-    return () => { clearInterval(iv); help('') };
+    return () => { clearInterval(iv); hint(null); help('') };
+  }
+  // v164: after a failed send on the website, the same ways forward under the error line (Chrome / app / Try again)
+  function failHelp() {
+    const e = document.getElementById('e'); if (!e || nat() || document.getElementById('l2fh')) return;
+    const lk = window.APPGET && window.APPGET.links ? window.APPGET.links() : {};
+    const d = document.createElement('div'); d.id = 'l2fh'; d.className = 'l2hb'; d.style.margin = '8px 0 0';
+    d.innerHTML = `${lk.play ? `<a href="${esc(lk.play)}">${L('App-ஐ download பண்ணுங்க', 'Get our app')}</a>` : ''}${lk.chrome ? `<a href="${esc(lk.chrome)}">${L('Chrome-ல திற', 'Open in Chrome')}</a>` : ''}<button type="button" id="l2fagain">${L('மறுபடி முயற்சி', 'Try again')}</button>`;
+    e.insertAdjacentElement('afterend', d);
+    d.querySelector('#l2fagain').onclick = () => { try { location.reload() } catch (x) { } };
   }
   /* An OTP on its way, kept for 5 minutes: some phones (owner's 29 Nov recording) push the app behind the home screen when
      the "Allow" popup opens and then reload it, which lost the OTP screen. The reloaded page comes back to it. */
@@ -172,6 +200,7 @@ const VCTLOGIN = (() => {
         : c === 'network' || c === 'auth/network-request-failed' ? L('Internet இணைப்பு இல்லை. பார்த்துட்டு மறுபடி முயற்சி பண்ணுங்க', 'No internet. Check it and try again')
         : c === 'invalid-phone' || c === 'auth/invalid-phone-number' ? L('இந்த நம்பர் சரியில்லை', 'This number is not valid')
         : cl() ? cl().errText(e, O.lang() === 'ta') : String(c));
+      if (c !== 'invalid-phone' && c !== 'auth/invalid-phone-number' && c !== 'too-many-requests' && c !== 'auth/too-many-requests') failHelp();
     }
   }
   function refused(ck) {
