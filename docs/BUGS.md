@@ -63,3 +63,21 @@ Applies to the website only. The Play Store apps use native 2-tap login (no reCA
   is open; the card is seen only after the puzzle is closed. Events still record otp_challenge. Not fixed yet (owner decides).
 - Driver app: core/funnel.js is not on the driver page, so driver login steps write no `events` rows (only the in-memory
   VCTLOGIN.marks() and the Android diag log in diag/{device}).
+
+### v164 deploy record (30 Nov 2026, ~18:15 IST) — puzzle UX
+- main 53ba2d7, backup branch `backup-pre-v164` = 852ce82 (v163). Rules unchanged.
+- Live check (real Google puzzle on this computer, test number, no SMS): puzzle open → no card, no hint (586 px screen, no room);
+  click outside → puzzle closed → "படச் சோதனை முடியலை" card within 0.7 s.
+
+### Owner phone test 30 Nov 17:48–17:54 (v163) — events (all br correct, none of otp_challenge / otp_slow / login_failed)
+- 17:48 customer Play app (br=app): requested 17:49:02 → sent 17:49:08 → success 17:49:26
+- 17:50 WhatsApp link → Chrome (br=chrome): requested 17:50:37 → sent 17:50:45 → success 17:51:36
+- 17:53 Facebook browser (br=fb, src=facebook): requested 17:53:23 → sent 17:53:27 → success 17:54:21
+- Owner saw 2 OTP SMS (different codes) at 17:49. Identity Toolkit metrics 17:12–18:12: SendVerificationCode 4, SignInWithPhoneNumber 4
+  = exactly the 4 logins (3 above + driver app 17:54). No second send within that hour. Not explained yet (needs SMS times with seconds).
+  `otp_requested` is counted once a visit, so a repeat tap in one visit would not show in events — it would show in the API count.
+
+### WebOTP research (owner question, 30 Nov)
+- Firebase phone-auth SMS text cannot be changed (only its language), so "@velloretaxi.app #123456" cannot be added.
+- WebOTP needs our own OTP: server makes and checks the code (waOtpSend/otpVerify + custom token already exist for WhatsApp),
+  SMS through an Indian provider with DLT registration (entity ~₹5,900 one-time, header + template approval; ~₹0.15–0.25 per SMS).
