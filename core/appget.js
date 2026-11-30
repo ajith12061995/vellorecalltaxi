@@ -94,6 +94,9 @@
     init(k, langFn) { kind = k === 'drv' ? 'drv' : 'cust'; if (typeof langFn === 'function') lang = langFn; },
     setPlay(p) { play = p && typeof p === 'object' ? { on: !!p.on, cust: p.cust || '', drv: p.drv || '' } : null; paint(); },
     paint,
+    // v163: links for the login help card (slow OTP / picture check): Play Store when the owner switched it on (Android),
+    // "Open in Chrome" only inside the Facebook / Instagram browser on Android
+    links() { const url = play && play.on ? (kind === 'drv' ? play.drv : play.cust) : ''; return native() ? {} : { play: okUrl(url) && android() ? url : '', chrome: iab() && android() ? chromeIntent() : '' }; },
     _state: state // for tests
   };
 })();

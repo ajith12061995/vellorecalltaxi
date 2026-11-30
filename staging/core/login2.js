@@ -30,12 +30,50 @@ const VCTLOGIN = (() => {
 .l2over i{width:44px;height:44px;border-radius:50%;border:4px solid rgba(0,0,0,.12);border-top-color:var(--navy,#0B4A36);animation:l2spin .8s linear infinite}
 @keyframes l2spin{to{transform:rotate(360deg)}}@keyframes l2shake{10%,90%{transform:translateX(-2px)}20%,80%{transform:translateX(4px)}30%,50%,70%{transform:translateX(-8px)}40%,60%{transform:translateX(8px)}}
 .l2shake{animation:l2shake .45s}.l2sent{margin:0;font-size:15px}.l2sent b{letter-spacing:.04em}.l2rs{display:flex;gap:14px;align-items:center;flex-wrap:wrap;font-size:14px}
-.l2card{display:flex;flex-direction:column;gap:12px;text-align:center;align-items:center;padding:24px 4px}.l2card h2{margin:0}.l2card p{margin:0}`;
+.l2card{display:flex;flex-direction:column;gap:12px;text-align:center;align-items:center;padding:24px 4px}.l2card h2{margin:0}.l2card p{margin:0}
+.l2over.l2top{flex-direction:column;justify-content:flex-start;gap:14px;padding:14px}
+.l2help{background:#fff;border-radius:14px;box-shadow:0 6px 24px rgba(0,0,0,.2);padding:14px 16px;max-width:420px;width:100%;box-sizing:border-box;display:flex;flex-direction:column;gap:8px;text-align:left;font-size:15px;line-height:1.4}
+.l2help small{color:#555;font-size:13.5px}.l2hb{display:flex;gap:8px;flex-wrap:wrap;margin-top:4px}
+.l2hb a,.l2hb button{font:inherit;font-weight:700;font-size:14px;padding:10px 14px;border-radius:10px;border:1.5px solid var(--navy,#0B4A36);background:var(--navy,#0B4A36);color:#fff;text-decoration:none;cursor:pointer}
+.l2hb button{background:#fff;color:var(--navy,#0B4A36)}`;
   function css() { if (document.getElementById('l2css')) return; const s = document.createElement('style'); s.id = 'l2css'; s.textContent = CSS; document.head.appendChild(s) }
   function busy(on) { let o = document.getElementById('l2over'); if (on && !o) { o = document.createElement('div'); o.id = 'l2over'; o.className = 'l2over'; o.innerHTML = '<i role="progressbar" aria-label="…"></i>'; document.body.appendChild(o) } else if (!on && o) o.remove() }
   function off() { listeners.forEach(h => { try { h.remove() } catch (e) { } }); listeners = []; clearInterval(timer); timer = null; busy(false) }
   function err(m) { const e = document.getElementById('e'); if (e) e.textContent = m || '' }
   const cl = () => O.cl();
+  /* ---------- v163: measurement + "never an endless spinner" (no change to the sign-in steps) ---------- */
+  const ev = (s, why) => { try { if (window.VCTF) window.VCTF(s, why) } catch (e) { } };   // funnel rows (customer app only)
+  const inApp = () => /FBAN|FBAV|FB_IAB|FBIOS|Instagram|WhatsApp/i.test(navigator.userAgent || '');
+  // Google's picture puzzle ("select all images…") is open on the page
+  const challengeOpen = () => { try { return [...document.querySelectorAll('iframe[src*="/bframe"]')].some(f => { const r = f.getBoundingClientRect(); if (r.width < 100 || r.height < 100 || r.top < -2000) return false;
+    for (let p = f.parentElement, i = 0; p && i < 3; p = p.parentElement, i++) { const c = getComputedStyle(p); if (c.visibility === 'hidden' || c.display === 'none' || c.opacity === '0') return false } return true }) } catch (e) { return false } };
+  // one line in Office → errors for every failed send / verify: stage, error code, puzzle open or not, browser kind, seconds, stack
+  function failLog(stage, e, t0) { try { const c = String((e && (e.code || e.message)) || e || '');
+    const st = e && e.stack ? ' | ' + String(e.stack).split('\n').slice(0, 4).join(' < ') : '';
+    window.dispatchEvent(new ErrorEvent('error', { message: ('login ' + stage + ': ' + c + ' | br=' + ((window.VCTF && window.VCTF.br) || '') + ' challenge=' + (challengeOpen() ? 1 : 0) + ' sec=' + (t0 ? Math.round((Date.now() - t0) / 1000) : 0) + st).slice(0, 900), filename: 'core/login2.js', lineno: 0 })) } catch (_) { } }
+  function help(kind) {
+    const o = document.getElementById('l2over'); if (!o) return; let h = o.querySelector('.l2help');
+    if (!kind) { if (h) h.remove(); o.classList.remove('l2top'); return }
+    if (h && h.dataset.k === kind) return;
+    if (!h) { h = document.createElement('div'); h.className = 'l2help'; h.setAttribute('role', 'alert'); o.appendChild(h) }
+    o.classList.add('l2top'); h.dataset.k = kind;
+    const lk = window.APPGET && window.APPGET.links ? window.APPGET.links() : {};
+    h.innerHTML = `<b>${kind === 'ch' ? L('பாதுகாப்பு சோதனையை முடிங்க', 'Complete the security check') : L('OTP அனுப்ப நேரம் ஆகுது', 'Sending the OTP is taking long')}</b>
+      <small>${kind === 'ch' ? L('படங்களைத் தேர்ந்தெடுத்து Verify அழுத்துங்க. முடியலைன்னா கீழே உள்ளதை முயற்சி பண்ணுங்க.', 'Pick the pictures and tap Verify. If that does not work, try one of these.')
+        : L('Internet மெதுவா இருக்கலாம். கொஞ்சம் காத்திருங்க, அல்லது கீழே உள்ளதை முயற்சி பண்ணுங்க.', 'The internet may be slow. Wait a little, or try one of these.')}</small>
+      <div class="l2hb">${lk.play ? `<a id="l2play" href="${esc(lk.play)}">${L('App-ஐ download பண்ணுங்க', 'Get our app')}</a>` : ''}${lk.chrome ? `<a id="l2chrome" href="${esc(lk.chrome)}">${L('Chrome-ல திற', 'Open in Chrome')}</a>` : ''}<button type="button" id="l2again">${L('மறுபடி முயற்சி', 'Try again')}</button></div>`;
+    h.querySelector('#l2again').onclick = () => { try { location.reload() } catch (e) { } };
+  }
+  // while the website waits for the SMS to be sent: puzzle open → say so; more than 10 s → say so. Returns the stop function.
+  function sendWatch() {
+    const t0 = Date.now(), SLOW = +window.VCT_SLOW_MS || 10000; let shown = '';
+    const iv = setInterval(() => {
+      const ch = challengeOpen();
+      if (ch) { if (shown !== 'ch') { shown = 'ch'; ev('otp_challenge'); help('ch') } }
+      else if (Date.now() - t0 > SLOW && shown !== 'slow') { shown = 'slow'; ev('otp_slow'); help('slow') }
+    }, 500);
+    return () => { clearInterval(iv); help('') };
+  }
   /* An OTP on its way, kept for 5 minutes: some phones (owner's 29 Nov recording) push the app behind the home screen when
      the "Allow" popup opens and then reload it, which lost the OTP screen. The reloaded page comes back to it. */
   const PEND = 'vct-otp-pend', PEND_MS = 5 * 60e3;
@@ -47,10 +85,10 @@ const VCTLOGIN = (() => {
 
   /* ---------- 1. phone ---------- */
   function phoneScreen(autoHint) {
-    off(); css(); mark('phone-screen');
+    off(); css(); mark('phone-screen'); ev('login_screen_shown');
     O.go(`<section class="screen"><div class="hero pad">${O.header || ''}<h1>${esc(L(O.title[0], O.title[1]))}</h1>${O.sub ? `<p>${esc(L(O.sub[0], O.sub[1]))}</p>` : ''}
       <div class="lang2"><button data-l="ta" class="${O.lang() === 'ta' ? 'on' : ''}">தமிழ்</button><button data-l="en" class="${O.lang() === 'en' ? 'on' : ''}">English</button></div></div>
-     <div class="body pad"><label class="muted" for="ph" style="font-weight:600">${L('மொபைல் நம்பர்', 'Mobile number')}</label>
+     <div class="body pad">${!nat() && inApp() ? '<div id="appget" hidden></div>' : ''}<label class="muted" for="ph" style="font-weight:600">${L('மொபைல் நம்பர்', 'Mobile number')}</label>
       <div class="field"><span class="cc">+91</span><input id="ph" inputmode="numeric" maxlength="10" autocomplete="tel" value="${esc(phone)}" placeholder="98765 43210"></div>
       <div class="err" id="e"></div>${O.below ? O.below(L) : ''}<div style="flex:1"></div>
       ${nat() ? '' : `<button class="btn" id="go" ${okPhone(phone) ? '' : 'disabled'}>${L('OTP அனுப்பு', 'Get OTP')}</button>`}${O.extra ? O.extra(L) : ''}</div></section>`, () => {
@@ -79,7 +117,7 @@ const VCTLOGIN = (() => {
     if (sending) return;
     const lk = lockLeft(p);
     if (lk) { err(L(`பல தடவை தப்பான OTP. ${Math.ceil(lk / 60e3)} நிமிஷம் கழிச்சு முயற்சி பண்ணுங்க`, `Too many wrong codes. Try again in ${Math.ceil(lk / 60e3)} min`)); return }
-    sending = true; phone = p; O.setPhone(p); busy(true); err('');
+    sending = true; phone = p; O.setPhone(p); busy(true); err(''); let t0 = 0;
     try {
       if (cl()) {
         let ck = null;
@@ -97,6 +135,7 @@ const VCTLOGIN = (() => {
           try { ck = await cl().call('loginCheck', { phone: p, app: O.app, dev: dev() }) } catch (e) { ck = null; console.warn('loginCheck', e) }
           if (ck && ck.ok === false) { busy(false); sending = false; return refused(ck) }
         }
+        ev('otp_requested'); t0 = Date.now();
         const n = nat();
         if (n) {
           // Android "Allow" popup (SMS User Consent, plugin SmsOtp): Firebase's SMS carries no app hash, so its own reader
@@ -104,13 +143,15 @@ const VCTLOGIN = (() => {
           const consent = window.VCTOTP ? VCTOTP.native() : null;
           let r;
           try { r = await n.send({ phone: p, resend: !!resend }) } catch (e) { if (window.VCTOTP) VCTOTP.stop(); throw e }
-          mark('otp-sent');
+          mark('otp-sent'); ev('otp_sent');
           if (r && r.vid) { cl().nativeVid(r.vid); pend.save(p, r.vid) }
           if (r && r.instant) { if (window.VCTOTP) VCTOTP.stop() }
           else if (consent) consent.then(c => { if (c) { mark('otp-autofilled'); fillCode(c) } });
         } else {
           const consent = !resend && window.VCTOTP ? VCTOTP.native() : null;
-          await cl().sendOtp(p); mark('otp-sent');
+          const stop = sendWatch();
+          try { await cl().sendOtp(p) } finally { stop() }
+          mark('otp-sent'); ev('otp_sent');
           if (consent) consent.then(c => { if (c) fillCode(c) });
         }
       }
@@ -120,6 +161,7 @@ const VCTLOGIN = (() => {
     } catch (e) {
       busy(false); sending = false;
       const c = (e && (e.code || e.message)) || '';
+      ev('login_failed', 'send:' + c); if (c !== 'invalid-phone' && c !== 'auth/invalid-phone-number') failLog('send', e, t0);
       if (nat() && !resend && phone && c !== 'invalid-phone' && c !== 'auth/invalid-phone-number') {   // 1.0.37: first SMS failed/throttled
         mark('otp-send-failed'); resendNow = true; otpScreen();
         err(c === 'too-many-requests' ? L('SMS இப்போ அனுப்ப முடியலை. "SMS மறுபடி அனுப்பு" அழுத்துங்க', 'The SMS could not be sent now. Tap "Resend SMS"')
@@ -204,6 +246,7 @@ const VCTLOGIN = (() => {
     } catch (e) {
       busy(false); verifying = false;
       const c = (e && e.code) || '';
+      ev('login_failed', 'verify:' + (c || (e && e.message) || '')); if (c !== 'auth/invalid-verification-code' && c !== 'auth/missing-verification-code') failLog('verify', e, 0);
       if (c === 'auth/invalid-verification-code' || c === 'auth/missing-verification-code') {
         tries++;
         const w = document.getElementById('l2otp'); if (w) { w.classList.remove('l2shake'); void w.offsetWidth; w.classList.add('l2shake') }
@@ -221,7 +264,7 @@ const VCTLOGIN = (() => {
     catch (e) { busy(false); verifying = false; err(L('தானா login ஆகலை. SMS-ல வந்த OTP-ஐ போடுங்க', 'Automatic sign-in failed. Enter the OTP from the SMS')) }
   }
   function done(u) {
-    mark('verified'); ls.del('vct-otplock-' + phone); pend.del();
+    mark('verified'); ev('login_success'); ls.del('vct-otplock-' + phone); pend.del();
     const n = nat(); if (n) n.signOut().catch(() => { });   // the page keeps its own session
     off(); verifying = false;
     Promise.resolve(O.done(u, phone)).then(() => mark('home-ready'));

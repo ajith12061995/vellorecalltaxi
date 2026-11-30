@@ -45,6 +45,9 @@ try { db = initializeFirestore(app, { localCache: persistentLocalCache({ tabMana
 catch (e) { console.warn('offline cache off', e); db = getFirestore(app); }
 
 let natVid = null, verifier = null, confirmation = null, verifierUsed = false, verifierReady = null;
+// v163: a failed security check is written to the `errors` list (stage, error code, first stack lines) through core/report.js.
+// Logging only: nothing in the sign-in steps changes.
+const otpLog = (stage, e) => { try { window.dispatchEvent(new ErrorEvent('error', { message: ('otp ' + stage + ': ' + String((e && (e.code || e.message)) || e) + (e && e.stack ? ' | ' + String(e.stack).split('\n').slice(0, 4).join(' < ') : '')).slice(0, 900), filename: 'vct-cloud.js', lineno: 0 })); } catch (_) {} };
 function recaptchaBox() {
   let el = document.getElementById('vct-recaptcha');
   if (!el) { el = document.createElement('div'); el.id = 'vct-recaptcha'; el.style.cssText = 'position:fixed;left:0;bottom:0;z-index:99'; document.body.appendChild(el); }
@@ -109,8 +112,8 @@ const api = {
       recaptchaBox().innerHTML = '<div id="vct-recaptcha-inner"></div>';
       verifier = new RecaptchaVerifier(auth, 'vct-recaptcha-inner', { size: 'invisible' });
       verifierUsed = false;
-      verifierReady = verifier.render().catch((e) => { console.warn('otp prep', e); verifier = null; });
-    } catch (e) { console.warn('otp prep', e); verifier = null; verifierReady = null; }
+      verifierReady = verifier.render().catch((e) => { console.warn('otp prep', e); otpLog('prep-render', e); verifier = null; });
+    } catch (e) { console.warn('otp prep', e); otpLog('prep-create', e); verifier = null; verifierReady = null; }
     return verifierReady || Promise.resolve();
   },
   // phone10: 10 digits without +91

@@ -322,6 +322,14 @@ test('booking funnel rows: anonymous, fixed shape, staff-only read', async () =>
   await assertSucceeds(addDoc(collection(as.anon(), 'events'), ok));
   await assertSucceeds(addDoc(collection(as.cust(), 'events'), { ...ok, step: 'booked' }));
   await assertFails(addDoc(collection(as.anon(), 'events'), { ...ok, step: 'hacked' }));
+  // v163: login steps with the browser kind and a short reason
+  await assertSucceeds(addDoc(collection(as.anon(), 'events'), { ...ok, step: 'otp_requested', br: 'fb' }));
+  await assertSucceeds(addDoc(collection(as.anon(), 'events'), { ...ok, step: 'login_failed', br: 'chrome', why: 'send:auth/internal-error' }));
+  await assertSucceeds(addDoc(collection(as.anon(), 'events'), { ...ok, step: 'login_success', br: 'ig' }));
+  await assertFails(addDoc(collection(as.anon(), 'events'), { ...ok, step: 'otp_sent', br: 'x'.repeat(13) }));
+  await assertFails(addDoc(collection(as.anon(), 'events'), { ...ok, step: 'login_failed', why: 'y'.repeat(61) }));
+  await assertFails(addDoc(collection(as.anon(), 'events'), { ...ok, step: 'login_failed', why: 5 }));
+  await assertFails(addDoc(collection(as.anon(), 'events'), { ...ok, step: 'otp_sent', br: 'fb', ua: 'Mozilla' }));
   await assertFails(addDoc(collection(as.anon(), 'events'), { ...ok, phone: '9999900001' }));
   await assertFails(addDoc(collection(as.anon(), 'events'), { ...ok, app: 'driver' }));
   await assertFails(addDoc(collection(as.anon(), 'events'), { ...ok, sid: 'x'.repeat(40) }));

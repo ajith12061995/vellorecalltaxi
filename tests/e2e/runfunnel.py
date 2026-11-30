@@ -16,7 +16,7 @@ async def main():
         e=await pg.evaluate(ev)
         check('opening the app writes one "open" row',[x['step'] for x in e]==['open'],e)
         r=e[0] if e else {}
-        check('row has only step, visit id, source, version, time',sorted(r.keys())==['app','at','sid','src','step','v'] and r.get('app')=='customer' and 6<=len(r.get('sid',''))<=24,r)
+        check('row has only step, visit id, source, version, time',sorted(r.keys())==['app','at','br','sid','src','step','v'] and r.get('app')=='customer' and 6<=len(r.get('sid',''))<=24,r)
         await C.locator('#go').click();await pg.wait_for_timeout(500)
         if not await C.locator('#ph').count() and await C.locator('.nav button[data-tab="me"]').count():await C.locator('.nav button[data-tab="me"]').click();await pg.wait_for_timeout(400)
         await C.locator('#ph').fill('9999900001');await C.locator('#go').click();await pg.wait_for_timeout(500)
