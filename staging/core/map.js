@@ -372,22 +372,18 @@ async function navRoute(a,b,traffic){
   return null;
 }
 const PLUSCODE=/^[23456789CFGHJMPQRVWX]{4,8}\+[23456789CFGHJMPQRVWX]{2,3}/;
-async function gNearName(lat,lon){
-  try{const {Place}=await google.maps.importLibrary('places');
-    const {places}=await Place.searchNearby({fields:['displayName','formattedAddress'],locationRestriction:{center:{lat,lng:lon},radius:40},maxResultCount:1,rankPreference:'DISTANCE',language:S.lang==='ta'?'ta':'en',
-      excludedPrimaryTypes:['locality','sublocality','route','political']});
-    const p=places&&places[0];return p&&p.displayName?{name:p.displayName,addr:p.formattedAddress||''}:null}catch(e){geoLog('google-places',e);return null}
-}
+/* (30 Nov 2026) The nearby-shop-name lookup (Places searchNearby) is gone: its type filter made Google reject every request
+   (INVALID_ARGUMENT, 50+ times in Office → errors) so it never added a name, and with the filter fixed it returned names like
+   ATMs, people and counters. The geocoder address below is what customers have always seen. */
 async function gRevGeo(lat,lon){
-  const [r,near]=await Promise.all([new google.maps.Geocoder().geocode({location:{lat,lng:lon},language:S.lang==='ta'?'ta':'en'}),gNearName(lat,lon)]);
-  const res=(r&&r.results)||[];if(!res.length&&!near)return null;
+  const r=await new google.maps.Geocoder().geocode({location:{lat,lng:lon},language:S.lang==='ta'?'ta':'en'});
+  const res=(r&&r.results)||[];if(!res.length)return null;
   const best=res.find(x=>x.types.some(t=>['point_of_interest','establishment','premise','street_address','subpremise'].includes(t)))||res[0];
   let main='',area='',addr='';
   if(best){const comp=t=>{const c=best.address_components.find(a=>a.types.includes(t));return c?c.long_name:''};
     const parts=best.formatted_address.split(',').map(s=>s.trim()).filter(p=>p&&!PLUSCODE.test(p));
     main=parts[0]||comp('route')||comp('sublocality')||'';addr=parts.join(', ');
     area=[comp('sublocality_level_1')||comp('sublocality')||comp('neighborhood'),comp('locality')].filter(x=>x&&x!==main).join(', ')}
-  if(near){main=near.name;if(near.addr)addr=near.addr.split(',').map(s=>s.trim()).filter(p=>p&&!PLUSCODE.test(p)).join(', ')}
   return main?{ta:main,en:main,sub:area,addr:addr||[main,area].filter(Boolean).join(', ')}:null;
 }
 let GSESS=null;
