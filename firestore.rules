@@ -424,14 +424,21 @@ service cloud.firestore {
     }
     // Booking funnel (customer app): one small anonymous row per step of a visit — no name, phone or uid
     match /events/{id} {
-      allow create: if newData().keys().hasOnly(['app', 'v', 'step', 'sid', 'src', 'at', 'br', 'why'])
+      // Clients can only ADD a row (no read, update or delete). v163: login steps carry the browser kind (fixed list), a short
+      // reason code and the server's own time (ts == request.time). Nothing that looks like a mobile number is accepted.
+      allow create: if newData().keys().hasOnly(['app', 'v', 'step', 'sid', 'src', 'at', 'br', 'why', 'ts'])
         && newData().app == 'customer'
-        && newData().step in ['open', 'home', 'fare', 'login', 'book', 'booked', 'driver', 'done', 'nodriver',
-             'login_screen_shown', 'otp_requested', 'otp_sent', 'otp_slow', 'otp_challenge', 'login_success', 'login_failed']
-        && newData().get('br', '') is string && newData().get('br', '').size() <= 12
+        && (newData().step in ['open', 'home', 'fare', 'login', 'book', 'booked', 'driver', 'done', 'nodriver']
+            || (newData().step in ['login_screen_shown', 'otp_requested', 'otp_sent', 'otp_slow', 'otp_challenge', 'login_success', 'login_failed']
+                && newData().keys().hasAll(['br', 'ts'])))
+        && newData().get('br', 'other') in ['fb', 'ig', 'wa', 'chrome', 'safari', 'webview', 'app', 'other']
+        && newData().get('ts', request.time) == request.time
         && newData().get('why', '') is string && newData().get('why', '').size() <= 60
+        && !newData().get('why', '').matches('.*[6-9][0-9]{9}.*')
         && newData().sid is string && newData().sid.size() >= 6 && newData().sid.size() <= 24
+        && !newData().sid.matches('.*[6-9][0-9]{9}.*')
         && newData().src is string && newData().src.size() <= 20
+        && !newData().src.matches('.*[6-9][0-9]{9}.*')
         && newData().v is string && newData().v.size() <= 8
         && newData().at is number;
       allow read: if isStaff();

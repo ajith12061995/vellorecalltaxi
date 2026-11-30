@@ -322,14 +322,22 @@ test('booking funnel rows: anonymous, fixed shape, staff-only read', async () =>
   await assertSucceeds(addDoc(collection(as.anon(), 'events'), ok));
   await assertSucceeds(addDoc(collection(as.cust(), 'events'), { ...ok, step: 'booked' }));
   await assertFails(addDoc(collection(as.anon(), 'events'), { ...ok, step: 'hacked' }));
-  // v163: login steps with the browser kind and a short reason
-  await assertSucceeds(addDoc(collection(as.anon(), 'events'), { ...ok, step: 'otp_requested', br: 'fb' }));
-  await assertSucceeds(addDoc(collection(as.anon(), 'events'), { ...ok, step: 'login_failed', br: 'chrome', why: 'send:auth/internal-error' }));
-  await assertSucceeds(addDoc(collection(as.anon(), 'events'), { ...ok, step: 'login_success', br: 'ig' }));
-  await assertFails(addDoc(collection(as.anon(), 'events'), { ...ok, step: 'otp_sent', br: 'x'.repeat(13) }));
-  await assertFails(addDoc(collection(as.anon(), 'events'), { ...ok, step: 'login_failed', why: 'y'.repeat(61) }));
-  await assertFails(addDoc(collection(as.anon(), 'events'), { ...ok, step: 'login_failed', why: 5 }));
-  await assertFails(addDoc(collection(as.anon(), 'events'), { ...ok, step: 'otp_sent', br: 'fb', ua: 'Mozilla' }));
+  // v163: login steps need the browser kind (fixed list) and the server's own time; a short reason is allowed
+  const lg = { ...ok, br: 'fb', ts: serverTimestamp() };
+  await assertSucceeds(addDoc(collection(as.anon(), 'events'), { ...lg, step: 'otp_requested' }));
+  await assertSucceeds(addDoc(collection(as.anon(), 'events'), { ...lg, step: 'login_failed', br: 'chrome', why: 'send:auth/internal-error' }));
+  await assertSucceeds(addDoc(collection(as.anon(), 'events'), { ...lg, step: 'login_success', br: 'ig' }));
+  await assertSucceeds(addDoc(collection(as.anon(), 'events'), { ...lg, step: 'home' }));                       // old steps may carry them too
+  await assertFails(addDoc(collection(as.anon(), 'events'), { ...ok, step: 'otp_sent', br: 'fb' }));               // no server time
+  await assertFails(addDoc(collection(as.anon(), 'events'), { ...ok, step: 'otp_sent', ts: serverTimestamp() }));  // no browser kind
+  await assertFails(addDoc(collection(as.anon(), 'events'), { ...lg, step: 'otp_sent', ts: new Date(Date.now() - 3600e3) }));   // made-up time
+  await assertFails(addDoc(collection(as.anon(), 'events'), { ...lg, step: 'otp_sent', br: 'netscape' }));         // browser not on the list
+  await assertFails(addDoc(collection(as.anon(), 'events'), { ...lg, step: 'login_failed', why: 'y'.repeat(61) }));
+  await assertFails(addDoc(collection(as.anon(), 'events'), { ...lg, step: 'login_failed', why: 5 }));
+  await assertFails(addDoc(collection(as.anon(), 'events'), { ...lg, step: 'login_failed', why: 'send:9876543210' }));   // a mobile number
+  await assertFails(addDoc(collection(as.anon(), 'events'), { ...ok, src: '9876543210' }));
+  await assertFails(addDoc(collection(as.anon(), 'events'), { ...ok, sid: 'ab9876543210' }));
+  await assertFails(addDoc(collection(as.anon(), 'events'), { ...lg, step: 'otp_sent', ua: 'Mozilla' }));          // unknown field
   await assertFails(addDoc(collection(as.anon(), 'events'), { ...ok, phone: '9999900001' }));
   await assertFails(addDoc(collection(as.anon(), 'events'), { ...ok, app: 'driver' }));
   await assertFails(addDoc(collection(as.anon(), 'events'), { ...ok, sid: 'x'.repeat(40) }));
@@ -338,6 +346,11 @@ test('booking funnel rows: anonymous, fixed shape, staff-only read', async () =>
   await assertFails(getDocs(collection(as.cust(), 'events')));
   await assertFails(getDocs(collection(as.anon(), 'events')));
   await assertSucceeds(getDocs(collection(as.staff(), 'events')));
+  // clients can only add: no update, no delete (v163 check)
+  await env.withSecurityRulesDisabled(c => setDoc(doc(c.firestore(), 'events/e1'), ok));
+  await assertFails(updateDoc(doc(as.cust(), 'events/e1'), { step: 'done' }));
+  await assertFails(deleteDoc(doc(as.cust(), 'events/e1')));
+  await assertFails(deleteDoc(doc(as.anon(), 'events/e1')));
 });
 test('signed-out users read nothing', async () => {
   await assertFails(getDoc(doc(as.anon(), 'config', 'app')));

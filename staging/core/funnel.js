@@ -45,6 +45,7 @@
       if (why) row.why = String(why).replace(/[^A-Za-z0-9_\/.:-]/g, '').slice(0, 60);
       Promise.resolve(window.CLOUD_READY).then(function (c) {
         if (!c || !c.fs) return;
+        if (c.fs.serverTimestamp) row.ts = c.fs.serverTimestamp();   // the server's own time (the phone clock in `at` can be wrong)
         return c.fs.addDoc(c.fs.collection(c.db, 'events'), row);
       }).catch(function () {});
     } catch (e) {}
