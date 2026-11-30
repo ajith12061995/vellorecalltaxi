@@ -123,7 +123,9 @@ public class VctAuthPlugin extends Plugin {
                 }
                 @Override public void onVerificationFailed(FirebaseException e) {
                     Log.w(TAG, "verify failed", e);
-                    DiagLog.add(getContext(), "auth.verificationFailed " + e.getClass().getSimpleName());
+                    DiagLog.add(getContext(), "auth.verificationFailed " + e.getClass().getSimpleName()
+                        + (e instanceof com.google.firebase.auth.FirebaseAuthException ? " code=" + ((com.google.firebase.auth.FirebaseAuthException) e).getErrorCode() : "")
+                        + " msg=" + String.valueOf(e.getMessage()).replaceAll("[0-9]{6,}", "#"));
                     fail(e instanceof FirebaseTooManyRequestsException ? "too-many-requests"
                         : e instanceof FirebaseAuthInvalidCredentialsException ? "invalid-phone"
                         : String.valueOf(e.getMessage()).contains("network") ? "network" : "send-failed");

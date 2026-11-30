@@ -52,7 +52,7 @@
 <script>window.CLOUD_READY=new Promise(function(r){window.__cloud=r;setTimeout(function(){r(null)},20000)});</script>
 <script type="module">import('../vct-cloud.js').catch(function(e){console.error(e);window.__cloud(null)});</script>
 <script>/* auto-update: reload when a newer version of the app is published */
-(function(){var APPV=window.VCT_V='159',BASE=(document.querySelector('link[rel=manifest]')||{}).href||location.href;
+(function(){var APPV=window.VCT_V='160',BASE=(document.querySelector('link[rel=manifest]')||{}).href||location.href;
 function chk(){try{fetch(new URL('../version.json',location.href)+'?t='+Date.now(),{cache:'no-store'}).then(function(r){return r.json()}).then(function(j){
  if(!j||!j.v||j.v===APPV)return;var k='vct_reload_'+j.v;try{if(sessionStorage.getItem(k))return;sessionStorage.setItem(k,'1')}catch(e){}
  location.reload()}).catch(function(){})}catch(e){}}
@@ -674,22 +674,22 @@ a.btn{text-decoration:none}
 <div class="app" id="app"><section class="screen" id="splash"><div class="roofsign"><b>TAXI</b><span>வேலூர் டாக்ஸி</span></div><span class="drvtag">DRIVER</span><div class="road"></div><div class="tag">Vellore Taxi · Driver</div></section></div>
 <div class="toast" id="toast"></div>
 
-<script src="../core/report.js?v=159"></script>
-<script src="../core/geo.js?v=159"></script>
-<script src="../core/fare.js?v=159"></script>
-<script src="../core/meter.js?v=159"></script>
-<script src="../core/appget.js?v=159"></script>
-<script src="../core/pin.js?v=159"></script>
-<script src="../core/clock.js?v=159"></script>
-<script src="../core/map.js?v=159"></script>
-<script src="../core/chat.js?v=159"></script>
-<script src="../core/driverchecks.js?v=159"></script>
-<script src="../core/nav.js?v=159"></script>
-<script src="../core/otp.js?v=159"></script>
-<script src="../core/login2.js?v=159"></script>
-<script src="../core/deskmode.js?v=159"></script>
-<script src="../core/refer.js?v=159"></script>
-<script src="../core/weather.js?v=159"></script>
+<script src="../core/report.js?v=160"></script>
+<script src="../core/geo.js?v=160"></script>
+<script src="../core/fare.js?v=160"></script>
+<script src="../core/meter.js?v=160"></script>
+<script src="../core/appget.js?v=160"></script>
+<script src="../core/pin.js?v=160"></script>
+<script src="../core/clock.js?v=160"></script>
+<script src="../core/map.js?v=160"></script>
+<script src="../core/chat.js?v=160"></script>
+<script src="../core/driverchecks.js?v=160"></script>
+<script src="../core/nav.js?v=160"></script>
+<script src="../core/otp.js?v=160"></script>
+<script src="../core/login2.js?v=160"></script>
+<script src="../core/deskmode.js?v=160"></script>
+<script src="../core/refer.js?v=160"></script>
+<script src="../core/weather.js?v=160"></script>
 <script>
 /* shared with the customer app: icons, places, fares, map engine */
 /* small line icons (one stroke style everywhere; no emoji in the interface) */
@@ -1015,8 +1015,10 @@ const SESSK='vct-sess';let MYSESS='',FRESHLOGIN=false,SEENSESS='';const OLDSESS=
 function claimSession(){if(SEENSESS)OLDSESS.add(SEENSESS);if(MYSESS)OLDSESS.add(MYSESS);MYSESS=Array.from(crypto.getRandomValues(new Uint8Array(12)),b=>'abcdefghijkmnpqrstuvwxyz23456789'[b%32]).join('');try{localStorage.setItem(SESSK,MYSESS)}catch(e){}
   F().setDoc(F().doc(CL.db,'driverSess',CL.phone),{id:MYSESS,at:ts()}).catch(e=>console.warn('session',e))}
 // its own small record (not drivers/{phone}): the driver record's listeners are not disturbed
-function watchSess(){UNS.push(F().onSnapshot(F().doc(CL.db,'driverSess',CL.phone),s=>{const d=s.exists()?s.data():null;if(d&&d.id)sessionTaken({sess:d.id});else if(!MYSESS&&!FRESHLOGIN&&S.logged)claimSession()},()=>{}))}
-function sessionTaken(d){if(d&&d.sess&&d.sess!==MYSESS)SEENSESS=d.sess;if(!d||!d.sess||!MYSESS||d.sess===MYSESS||OLDSESS.has(d.sess)||!S.logged)return false;
+let SINGLEDEV=false,SESSW=false;   // one phone per driver: OFF by default (owner, 30 Nov: same phone was logged out 0.25 s after login)
+function watchSess(){if(!SINGLEDEV||SESSW)return;SESSW=true;UNS.push(F().onSnapshot(F().doc(CL.db,'driverSess',CL.phone),s=>{const d=s.exists()?s.data():null;if(d&&d.id)sessionTaken({sess:d.id});else if(!MYSESS&&!FRESHLOGIN&&S.logged)claimSession()},()=>{}))}
+function sessionTaken(d){if(!SINGLEDEV)return false;   // 1.0.37: off until the owner sets config/app.singleDeviceEnabled=true
+  if(d&&d.sess&&d.sess!==MYSESS)SEENSESS=d.sess;if(!d||!d.sess||!MYSESS||d.sess===MYSESS||OLDSESS.has(d.sess)||!S.logged)return false;
   // stop only THIS phone: the driver record and live position now belong to the new phone, so nothing is written here
   S.online=false;save();try{awakeTick()}catch(e){}if(OVL&&OVL17)try{OVL.liveStop({forget:true}).catch(()=>{})}catch(e){}LIVEN='';stopAllD();DME=null;CL.logout();S.logged=false;S.pid=null;save();MYSESS='';try{localStorage.removeItem(SESSK)}catch(e){}
   login();setTimeout(()=>toast(L('வேற phone-ல login ஆச்சு. இந்த phone-ல logout ஆயிடுச்சு.','You logged in on another phone, so this one was logged out.')),400);return true}
@@ -1597,6 +1599,7 @@ let WXD=null;
 function wxHtmlD(){return CL?VCTWX.html(WXD,Date.now(),'driver',S.lang):''}
 function watchWxD(){UNS.push(F().onSnapshot(F().doc(CL.db,'config','weather'),s=>{WXD=s.exists()?s.data():null;const el=document.getElementById('wx');if(el)el.outerHTML=wxHtmlD()},()=>{}))}
 function watchCfgD(){UNS.push(F().onSnapshot(F().doc(CL.db,'config','app'),s=>{if(!s.exists())return;const d=s.data();
+  SINGLEDEV=d.singleDeviceEnabled===true;if(SINGLEDEV)watchSess();
   if(window.APPGET)APPGET.setPlay(d.play);if(d.comm!=null)COMM=+d.comm;if(d.minbal!=null)MINBAL=+d.minbal;CFGD.subs=d.subs||null;CFGD.upi=d.upi||'';CFGD.office=d.driverHelp||d.office||''; /* drivers call the driver help line when the office has set one */CFGD.bonus=d.grow&&d.grow.bonus&&d.grow.bonus.on&&+d.grow.bonus.rides>0&&+d.grow.bonus.amt>0?{rides:+d.grow.bonus.rides,amt:+d.grow.bonus.amt}:null;CFGD.serverComm=!!d.serverComm;CFGD.serverPin=!!d.serverPin;CFGD.reqConsent=!!d.reqConsent;CFGD.extNav=!!d.extNav;CFGD.rzp=!!d.rzp&&(!Array.isArray(d.rzpTesters)||!d.rzpTesters.length||d.rzpTesters.includes(CL&&CL.phone));CFGD.showFee=!!d.showFee;CFGD.wait=d.wait||null;CFGD.push=d.push||null;
   {const na=Array.isArray(d.announce)?d.announce:[],top=na[0];const fresh=top&&(!ANN[0]||ANN[0].id!==top.id)&&top.t>seenAt();ANN=na;
    if(fresh&&ANN.length&&!J&&!document.querySelector('.modal')){beep();toast((top.title||L('Office அறிவிப்பு','Office notice')));if(S.tab==='home'&&document.getElementById('menu'))home()}}if(d.dispatch)Object.assign(DISP,d.dispatch);
@@ -1670,7 +1673,7 @@ function rebuildTx(){
     ...LEDX.map(x=>x.type==='bonus'?{amt:x.amt,ta:'தினசரி Bonus (Office)',en:'Daily bonus (office)',date:x.at}:{amt:x.amt,ta:`Office சரிசெய்தல் · ${x.reason}`,en:`Office adjustment · ${x.reason}`,date:x.at}),
     ...LEDD.map(x=>({amt:x.disc,ta:x.kind==='coupon-discount'?`Coupon தள்ளுபடி (company கொடுத்தது)${x.coupon?' · '+x.coupon:''}`:'Referral தள்ளுபடி (company கொடுத்தது)',en:x.kind==='coupon-discount'?`Coupon discount paid by the company${x.coupon?' · '+x.coupon:''}`:'Referral discount paid by the company',date:x.at}))].sort((a,b)=>b.date-a.date);
 }
-function stopAllD(){UNS.forEach(u=>{try{u()}catch(e){}});UNS=[];if(REQUNSUB){REQUNSUB();REQUNSUB=null}stopJob();stopGeo()}
+function stopAllD(){UNS.forEach(u=>{try{u()}catch(e){}});UNS=[];SESSW=false;if(REQUNSUB){REQUNSUB();REQUNSUB=null}stopJob();stopGeo()}
 
 /* going online: GPS + live position + ride requests */
 /* push: "new ride" alerts when the phone is locked (works once the owner adds the web-push key in Settings

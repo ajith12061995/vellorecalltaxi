@@ -3,7 +3,7 @@
 #  Customer: popup opens by itself → number picked → OTP sent at once → SMS auto-read → home. No taps, no name asked.
 #            Name asked once at the first booking. Wrong code: shake, tries left; 5 wrong → 10 min wait. Instant sign-in.
 #  Driver:   unregistered → no OTP, call office / apply; blocked → reason; registered → home with greeting;
-#            a login on another phone logs this one out.
+#            one phone per driver only when config/app.singleDeviceEnabled=true (default off).
 import asyncio
 from playwright.async_api import async_playwright
 B='http://localhost:8765/tests/e2e/out/'
@@ -75,7 +75,8 @@ async def main():
         await cf.evaluate("""()=>{NAT.sms=[];window.Capacitor.nativePromise=(pl,m)=>{NAT.sms.push(pl+'.'+m);return pl==='SmsOtp'&&m==='start'?new Promise(()=>{}):Promise.resolve({})};
           window.Capacitor.Plugins.VctAuth.send=()=>Promise.reject({code:'too-many-requests'})}""")
         await cf.evaluate("login()");await pg.wait_for_timeout(1500)
-        check('send failed → Allow popup stopped, error shown',await cf.evaluate("NAT.sms")==['SmsOtp.start','SmsOtp.stop'] and 'Too many attempts' in await C.locator('body').inner_text(),await cf.evaluate("NAT.sms"))
+        bt=' '.join((await C.locator('body').inner_text()).split())
+        check('first send throttled → Allow popup stopped, code screen with "Resend SMS" at once (no 30 s wait) + message',await cf.evaluate("NAT.sms")==['SmsOtp.start','SmsOtp.stop'] and 'Resend SMS' in bt and 'Resend in' not in bt and 'could not be sent now' in bt,bt[:200])
         await cf.evaluate("CL.logout();S.logged=false;save()")
         # ---------- the phone reloaded the app while the Allow popup was open (owner's 29 Nov recording): back to the code screen
         await cf.evaluate("CL.logout();S.logged=false;save()");await cf.evaluate(STUB,'+919999900018')
@@ -100,6 +101,12 @@ async def main():
         await cf.evaluate("login()");await pg.wait_for_timeout(3500)
         check('same log is not sent again',len(await pg.evaluate("window.DIAG||[]"))==1)
         await cf.evaluate("VCTLOGIN.stop()")
+        # ---------- 1.0.37: a failure reported after the code screen opened → "Resend SMS" at once
+        await cf.evaluate(STUB,'+919999900020');await cf.evaluate("login()");await pg.wait_for_timeout(1200)
+        await cf.evaluate("NAT.ls.failed&&NAT.ls.failed({code:'send-failed'})");await pg.wait_for_timeout(600)
+        bt=' '.join((await C.locator('body').inner_text()).split())
+        check('later send failure on the code screen → "Resend SMS" at once + message','Resend SMS' in bt and 'Resend in' not in bt and 'Could not send the OTP' in bt,bt[:200])
+        await cf.evaluate("VCTLOGIN.stop();localStorage.removeItem('vct-otp-pend')")
         # ---------- rate limit: 5 OTPs an hour
         await cf.evaluate("CL.logout();S.logged=false;save()");await pg.evaluate("window.MOCK_RATE=true;window.OTPRATE={'+919999900014':[Date.now()-1e3,Date.now()-2e3,Date.now()-3e3,Date.now()-4e3,Date.now()-5e3]}")
         await cf.evaluate(STUB,'+919999900014');await cf.evaluate("login()");await pg.wait_for_timeout(1000)
@@ -122,9 +129,14 @@ async def main():
         ht=' '.join((await D.locator('body').inner_text()).split());sess=((await pg.evaluate("MOCK.store.get('driverSess/+919999900002')")) or {}).get('id')
         check('driver home: "Hi! Good …, Test", session claimed for this phone','Hi! Good' in ht and sess and len(sess)>=8 and sess==await df.evaluate("MYSESS"),(ht[:160],sess))
         await pg.evaluate("(()=>{const d=MOCK.store.get('drivers/+919999900002');d.online=true;MOCK.store.set('drivers/+919999900002',d)})()")
+        # 1.0.37: one-phone-per-driver is OFF unless config/app.singleDeviceEnabled === true (owner, 30 Nov)
+        await pg.evaluate("MOCK.fs.setDoc({path:'driverSess/+919999900002'},{id:'otherphone00000'})");await pg.wait_for_timeout(2500)
+        t=' '.join((await D.locator('body').inner_text()).split())
+        check('flag off (default): a different session id does NOT log this phone out; still on driver home',await df.evaluate("S.logged===true") and 'Hi! Good' in t and 'another phone' not in t,t[:160])
+        await pg.evaluate("(()=>{const c=MOCK.store.get('config/app')||{};c.singleDeviceEnabled=true;MOCK.fs.setDoc({path:'config/app'},c)})()");await pg.wait_for_timeout(800)
         await pg.evaluate("MOCK.fs.setDoc({path:'driverSess/+919999900002'},{id:'otherphone12345'})");await pg.wait_for_timeout(1500)
         t=' '.join((await D.locator('body').inner_text()).split())
-        check('login on another phone → this one logs out with a message',await df.evaluate("S.logged===false") and 'You logged in on another phone' in t,t[:200])
+        check('flag ON: login on another phone → this one logs out with a message',await df.evaluate("S.logged===false") and 'You logged in on another phone' in t,t[:200])
         check('the new phone stays ON: the old phone writes nothing to the driver record',(await pg.evaluate("MOCK.store.get('drivers/+919999900002')")).get('online') is True)
         await df.evaluate("NAT.mode='cancel';localStorage.removeItem('vct-otp-pend');login()");await pg.wait_for_timeout(500)
         check('number screen: "Enter your Phone Number to Drive" + "Change registered number" (WhatsApp office)','Enter your Phone Number to Drive' in await D.locator('body').inner_text() and (await D.locator('#chreg').get_attribute('href')).startswith('https://wa.me/919344039933'),(await df.evaluate("localStorage.getItem('vct-otp-pend')"),(await D.locator('body').inner_text())[:120]))

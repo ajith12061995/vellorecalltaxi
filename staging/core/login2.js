@@ -120,6 +120,12 @@ const VCTLOGIN = (() => {
     } catch (e) {
       busy(false); sending = false;
       const c = (e && (e.code || e.message)) || '';
+      if (nat() && !resend && phone && c !== 'invalid-phone' && c !== 'auth/invalid-phone-number') {   // 1.0.37: first SMS failed/throttled
+        mark('otp-send-failed'); resendNow = true; otpScreen();
+        err(c === 'too-many-requests' ? L('SMS இப்போ அனுப்ப முடியலை. "SMS மறுபடி அனுப்பு" அழுத்துங்க', 'The SMS could not be sent now. Tap "Resend SMS"')
+          : L('OTP அனுப்ப முடியலை. "SMS மறுபடி அனுப்பு" அழுத்துங்க', 'Could not send the OTP. Tap "Resend SMS"'));
+        return;
+      }
       err(c === 'too-many-requests' || c === 'auth/too-many-requests' ? L('ரொம்ப முறை முயற்சி. கொஞ்ச நேரம் கழிச்சு முயற்சி பண்ணுங்க', 'Too many attempts. Try again later')
         : c === 'network' || c === 'auth/network-request-failed' ? L('Internet இணைப்பு இல்லை. பார்த்துட்டு மறுபடி முயற்சி பண்ணுங்க', 'No internet. Check it and try again')
         : c === 'invalid-phone' || c === 'auth/invalid-phone-number' ? L('இந்த நம்பர் சரியில்லை', 'This number is not valid')
@@ -164,7 +170,7 @@ const VCTLOGIN = (() => {
       if (n && n.addListener) {
         Promise.resolve(n.addListener('code', e => { if (e && e.vid) cl().nativeVid(e.vid); mark('otp-autofilled'); fillCode(e && e.code) })).then(h => listeners.push(h));
         Promise.resolve(n.addListener('instant', e => instant(e && e.idToken))).then(h => listeners.push(h));
-        Promise.resolve(n.addListener('failed', e => err(L('OTP அனுப்ப முடியலை. மறுபடி அனுப்புங்க', 'Could not send the OTP. Please resend')))).then(h => listeners.push(h));
+        Promise.resolve(n.addListener('failed', e => { err(L('OTP அனுப்ப முடியலை. மறுபடி அனுப்புங்க', 'Could not send the OTP. Please resend')); resendNow = true; startTimer() })).then(h => listeners.push(h));
       }
       startTimer();
       setTimeout(() => ins[0] && ins[0].focus(), 250);
@@ -172,8 +178,9 @@ const VCTLOGIN = (() => {
   }
   let box = null;
   function fillCode(c) { const ins = [...document.querySelectorAll('#l2otp input')]; if (c && ins.length && window.VCTOTP) VCTOTP.fill(ins, c) }
+  let resendNow = false;   // 1.0.37: the send failed or was throttled → "Resend SMS" at once instead of after 30 s
   function startTimer() {
-    clearInterval(timer); let s = 30; const rs = document.getElementById('rs'); if (!rs) return;
+    clearInterval(timer); let s = resendNow ? 0 : 30; resendNow = false; const rs = document.getElementById('rs'); if (!rs) return;
     const draw = () => {
       if (!document.body.contains(rs)) { clearInterval(timer); return }
       if (s > 0) { rs.innerHTML = `<span class="muted">${L('மறுபடி அனுப்ப', 'Resend in')} ${s}s</span>`; s--; return }
