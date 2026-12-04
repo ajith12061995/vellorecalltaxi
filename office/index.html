@@ -1540,11 +1540,11 @@ function sigTxt(ms){const m=Math.round(ms/60000);return m<60?L(`${m} நிம�
    really reporting (in the last 3 minutes, or on a trip): only these can be shown a new booking right now. */
 const sigNow=d=>d.status!=='off'&&(!CL||d.status!=='avail'||(d.sig!=null&&d.sig<=30*60e3&&!phoneOff(d)));
 /* One clear state per driver (27 Nov): ready = ON and the phone reported in the last 3 min (rides surely reach it);
-   weak = ON, silent 3–30 min; lost = ON, silent over 30 min; paused = the server switched it off after 3 h of silence
-   (it comes back when the driver opens the app); off; pickup / trip = on a ride. */
+   weak = ON, silent 3–30 min; lost = ON, silent over 30 min; paused = the server switched it off because the phone said it was
+   switching off (it comes back when the driver opens the app). 4 Dec 2026 (owner): silence alone never switches a driver off; off; pickup / trip = on a ride. */
 const RST={ready:{c:'#1E8A5A',ta:'ரெடி',en:'Ready'},pickup:{c:'#F2A900',ta:'Pickup-க்கு',en:'To pickup'},trip:{c:'#12664A',ta:'பயணத்தில்',en:'On trip'},
-  weak:{c:'#E07B00',ta:'Network இல்லை',en:'No network'},lost:{c:'#9AA5A0',ta:'Network இல்லை · நீண்ட நேரம்',en:'No network · long'},poff:{c:'#5E6A64',ta:'Phone switch off',en:'Phone switched off'},
-  paused:{c:'#B5BDB9',ta:'இடைநிறுத்தம்',en:'Paused'},off:{c:'#C9D1CD',ta:'OFF',en:'OFF'}};
+  weak:{c:'#E07B00',ta:'Network இல்லை',en:'No network'},lost:{c:'#9AA5A0',ta:'ON · signal இல்ல',en:'ON · no signal'},poff:{c:'#5E6A64',ta:'Phone switch off',en:'Phone switched off'},
+  paused:{c:'#B5BDB9',ta:'Phone off-ஆல OFF',en:'OFF · phone was off'},off:{c:'#C9D1CD',ta:'OFF',en:'OFF'}};
 /* app 1.0.19 tells us when the phone is being switched off (pwr off) and its battery %: a silent phone is then "switched
    off" (said by the phone, or battery ≤ 3 % and not charging at the last signal) — otherwise it is a network gap. */
 const phoneOff=d=>d.pwr==='off'||(d.bat>=0&&d.bat<=3&&!d.chg);
@@ -1566,7 +1566,7 @@ function rwhy(d){const st=rstate(d),o=[],v=devOf(d.id);
   if(st==='poff')o.unshift(d.pwr==='off'?{k:'poff',ta:'Driver phone-ஐ switch off பண்ணிட்டாரு (phone சொன்னது)',en:'The phone was switched off (reported by the phone)'}:{k:'bat',ta:`Battery தீர்ந்துடுச்சு (கடைசியா ${d.bat}%)`,en:`Battery ran out (last ${d.bat}%)`});
   else if(v&&/^1\.0\.(19|[2-9]\d)/.test(String(d.appv||''))||d.bat>=0)o.unshift({k:'net',ta:`Network இல்லை, phone ON-ல இருக்கு${d.bat>=0?` (battery ${d.bat}%)`:''}`,en:`No network, phone is on${d.bat>=0?` (battery ${d.bat}%)`:''}`});
   if(!o.length)o.push({k:'dead',ta:'Network இல்லை அல்லது phone off (பழைய app-ல சொல்ல முடியாது)',en:'No network or phone off (the old app cannot tell)'});
-  if(st==='paused')o.unshift({k:'paused',ta:'3 மணி நேரம் signal இல்லாததால server இடைநிறுத்தியது',en:'Paused by the server after 3 h without signal'});
+  if(st==='paused')o.unshift({k:'paused',ta:'Phone switch off ஆனதால server OFF பண்ணிச்சு. App-ஐ திறந்தா தானா ON ஆகும்',en:'Switched OFF by the server because the phone was switched off. Opens ON again with the app'});
   return o}
 /* the WhatsApp message that fixes exactly what is wrong (the owner sends it himself) */
 function fixMsg(d){const w=rwhy(d).map(x=>x.k),s=[`வணக்கம் ${d[S.lang]} 🙏 Vellore Taxi Office.`];
@@ -1583,7 +1583,7 @@ const rPill=d=>{const r=rstate(d);return `<em class="dst r-${r}" style="backgrou
 /* driver on a subscription plan (no commission until …) */
 const subPill=d=>d&&d.sub&&d.sub.until>Date.now()?` <em class="dst subp" title="${L('Commission இல்லை','No commission')}">Sub · ${new Date(d.sub.until).toLocaleString(S.lang==='ta'?'ta-IN':'en-IN',{day:'numeric',month:'short',hour:'numeric',minute:'2-digit'})} ${L('வரை','until')}</em>`:'';
 function lastOnLine(d){const r=rstate(d),why=rwhy(d);
-  if(r==='weak'||r==='lost'||r==='paused'||(r==='ready'&&d.sig>3*60e3))return `<div class="lastln on ${r==='ready'?'':'bad'}"><i class="sdot" style="background:${RST[r].c}"></i> ${r==='paused'?L('Server இடைநிறுத்தியது','Paused by the server'):L('ON, ஆனா phone பதில் இல்ல','ON, but the phone is silent')} · ${L('கடைசி signal ','last signal ')}${d.sig==null?L('இல்ல','none'):sigTxt(d.sig)}
+  if(r==='weak'||r==='lost'||r==='paused'||(r==='ready'&&d.sig>3*60e3))return `<div class="lastln on ${r==='ready'?'':'bad'}"><i class="sdot" style="background:${RST[r].c}"></i> ${r==='paused'?L('Phone off-ஆனதால OFF','OFF because the phone was off'):L('ON, ஆனா phone பதில் இல்ல','ON, but the phone is silent')} · ${L('கடைசி signal ','last signal ')}${d.sig==null?L('இல்ல','none'):sigTxt(d.sig)}
     <div class="why">${why.map(x=>esc(L(x.ta,x.en))).join(' · ')} · <a href="${waFix(d)}" target="_blank" rel="noopener">${L('சரி பண்ண WhatsApp','WhatsApp fix')}</a> · <a href="tel:+91${esc(d.phone)}">${L('அழை','Call')}</a></div></div>`;
   if(d.status!=='off')return `<div class="lastln on"><i class="sdot g"></i> ${r==='ready'?L('ரெடி · phone இப்போ signal அனுப்புது','Ready · the phone is reporting now'):L(RST[r].ta,RST[r].en)}</div>`;const t=lastOnMs(d.id);
   if(!t)return `<div class="lastln never">${L('App-ல இதுவரை online வரலை','Never been online in the app')}</div>`;

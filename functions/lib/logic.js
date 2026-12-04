@@ -256,8 +256,9 @@ const istStamp = ms => new Date(ms + 19800000).toISOString().slice(0, 16).replac
 
 // Driver watch (every 2 min): a driver whose ON switch is still on but whose phone has sent nothing.
 //  ≥30 min silent → one reminder push per silent spell (6:00–23:00 IST only, never at night)
-//  ≥3 h silent    → switched OFF by the server (autoOff), with a push saying why (push only 6:00–23:00 IST).
-// Skipped: blocked drivers, a driver on a job (live.busy / live.bk). The driver app goes back ON by itself when opened.
+//  ≥3 h silent    → the driver STAYS ON (owner, 4 Dec 2026); the owner is told once per silent spell.
+//  phone said "switching off" → OFF by the server (autoOff); the driver app goes back ON by itself when opened.
+// Skipped: blocked drivers, a driver on a job (live.busy / live.bk).
 const WATCH = { nudge: 30 * MIN, pause: 3 * 60 * MIN };
 const istHour = now => new Date(now + 330 * MIN).getUTCHours();
 function driverWatch(drv, live, w, now) {
@@ -268,7 +269,9 @@ function driverWatch(drv, live, w, now) {
   if (!at) return null;
   const gap = now - at, day = istHour(now) >= 6 && istHour(now) < 23;
   if (live && live.pwr === 'off' && gap >= 2 * MIN) return { pause: true, push: false, gap, off: true };   // the phone said it was switched off
-  if (gap >= WATCH.pause) return { pause: true, push: day, gap };
+  // 4 Dec 2026 (owner): a driver who switched ON stays ON until he switches OFF himself (or the office does) — hours or days.
+  // 3 h of silence no longer switches him off: the owner is told once per silent spell (silent), the driver stays ON.
+  if (gap >= WATCH.pause) return w && ms(w.silentAt) > at ? null : { silent: true, gap };
   if (gap >= WATCH.nudge && day && !(w && ms(w.nudgeAt) > at)) return { nudge: true, gap };
   return null;
 }
@@ -282,7 +285,7 @@ const watchMsg = (kind, lang) => {
 // Owner alerts (push to the owner's phone, sent by housekeeping). Each alert at most once:
 //  wait   — a city ride still searching 2 min after booking (once per booking)
 //  noready — daytime (6:00–23:00 IST), drivers are ON but none has sent a signal in 3 min (at most every 30 min)
-//  paused — the driver watch just switched drivers OFF (names)
+//  paused — drivers who are ON but whose phone has been silent for 3 h (names); they stay ON
 function ownerAlerts({ open, ready, on, paused, sent, now, moved }) {
   const ms = x => (x && x.toMillis ? x.toMillis() : +x || 0), out = [], mark = {}, h = istHour(now);
   for (const b of open || []) {
@@ -303,7 +306,7 @@ function ownerAlerts({ open, ready, on, paused, sent, now, moved }) {
       ? { kind: 'tripoff', tag: 'tripoff-' + x.id, title: 'Trip-ல இருக்கிற driver phone off', body: `${who} · ${f} · customer-ஐ அழைங்க` }
       : { kind: 'moved', tag: 'moved-' + x.id, title: 'Ride வேற driver-க்கு மாத்தப்பட்டது', body: `${who} ${x.why === 'phoneoff' ? 'phone switch off' : 'தொடர்பு இல்லை'} · ${f}` });
   }
-  if (paused && paused.length) out.push({ kind: 'paused', tag: 'paused-' + now, title: `${paused.length} driver OFF ஆக்கப்பட்டாங்க`, body: `3 மணி நேரமா signal இல்லை: ${paused.slice(0, 5).join(', ')}${paused.length > 5 ? ' …' : ''}` });
+  if (paused && paused.length) out.push({ kind: 'paused', tag: 'paused-' + now, title: `${paused.length} driver phone-ல signal இல்ல`, body: `ON-ல இருக்காங்க, ஆனா 3 மணி நேரமா signal இல்லை: ${paused.slice(0, 5).join(', ')}${paused.length > 5 ? ' …' : ''}` });
   return { out, mark };
 }
 

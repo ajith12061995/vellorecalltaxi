@@ -48,28 +48,28 @@ test('ready driver untouched; 30 min silent → one reminder; not again in the s
   NOW += 10 * 60e3; sent = []; await run(); assert.equal(sent.length, 0, 'no repeat');
   store.set('live/B', { online: true, updatedAt: T(NOW) }); NOW += 40 * 60e3; store.set('live/A', { online: true, updatedAt: T(NOW - 60e3) }); await run(); assert.deepEqual(sent.map(m => m.token), ['tokB'], 'new silent spell → reminder again');
 });
-test('3 h silent → switched OFF with autoOff == updatedAt, push says why', async () => {
+test('3 h silent → the driver STAYS ON (owner, 4 Dec 2026): no autoOff, no push to him, owner told once per silent spell', async () => {
   reset(); drv('C', 3 * 3600e3 + 60e3);
   await run();
-  const c = store.get('drivers/C'); assert.equal(c.online, false); assert.equal(c.autoOff.toMillis(), NOW); assert.equal(c.updatedAt.toMillis(), NOW);
-  assert.equal(sent.length, 1); assert.match(sent[0].android.notification.title, /OFF/);
-  assert.equal(store.get('watch/C').gapMin, 181);
-  sent = []; NOW += 2 * 60e3; await run(); assert.equal(sent.length, 0, 'already off: nothing more');
+  const c = store.get('drivers/C'); assert.equal(c.online, true, 'still ON'); assert.equal(c.autoOff, undefined, 'never switched off by the server');
+  assert.equal(sent.length, 0, 'no "you were switched OFF" push');
+  assert.equal(store.get('watch/C').gapMin, 181); assert.equal(store.get('watch/C').silentAt.toMillis(), NOW);
+  for (const h of [1, 24, 120]) { NOW += h * 3600e3; await run(); assert.equal(store.get('drivers/C').online, true, 'still ON after ' + h + ' more hours'); }
+  assert.equal(store.get('drivers/C').autoOff, undefined);
 });
-test('night: paused without a push, no reminders; on a job / blocked / office switch skipped', async () => {
+test('night: no push, no reminders, nobody switched off; on a job / blocked / office switch skipped', async () => {
   reset(); NOW = Date.parse('2026-11-26T20:00:00Z'); // 01:30 IST
   drv('N1', 40 * 60e3); drv('N2', 4 * 3600e3); drv('J', 5 * 3600e3); store.set('live/J', { busy: true, bk: 'b1', updatedAt: T(NOW - 5 * 3600e3) }); drv('X', 5 * 3600e3, { blocked: true });
   await run();
-  assert.equal(sent.length, 0); assert.equal(store.get('drivers/N1').online, true); assert.equal(store.get('drivers/N2').online, false);
+  assert.equal(sent.length, 0); assert.equal(store.get('drivers/N1').online, true); assert.equal(store.get('drivers/N2').online, true, '4 h silent at night: stays ON');
   assert.equal(store.get('drivers/J').online, true); assert.equal(store.get('drivers/X').online, true);
   reset(); NOW = Date.parse('2026-11-27T05:00:00Z'); store.set('config/app', { noWatch: true }); drv('Q', 5 * 3600e3); await run();
   assert.equal(store.get('drivers/Q').online, true, 'noWatch switch stops it');
 });
-test('a dead push token is removed, the pause still happens', async () => {
-  reset(); drv('D', 4 * 3600e3); failToken = 'tokD'; await run();
-  assert.equal(store.get('drivers/D').online, false); assert.equal(store.get('drivers/D').fcm, undefined);
+test('a dead push token is removed when the reminder push fails; the driver stays ON', async () => {
+  reset(); drv('D', 40 * 60e3); failToken = 'tokD'; await run();
+  assert.equal(store.get('drivers/D').online, true); assert.equal(store.get('drivers/D').fcm, undefined);
 });
-
 test('owner alerts reach the owner phone: waiting ride once, paused drivers, no ready driver; dead token removed', async () => {
   reset(); NOW = Date.parse('2026-11-27T05:00:00Z');
   store.set('staff/+918220201462', { role: 'owner', active: true }); store.set('staff/+918220201462/private/push', { fcm: 'OWN' });
@@ -96,7 +96,7 @@ test('scorecard: minutes ON / with signal / on a job per IST day, and server OFF
   assert.deepEqual(st.R, { on: 4, act: 4, job: 0 });
   assert.deepEqual(st.S, { on: 4, act: 0, job: 0 });
   assert.deepEqual(st.J, { on: 4, act: 4, job: 4 });
-  assert.deepEqual(st.O, { on: 2, act: 0, job: 0, off: 1 }, 'switched off on the first run, not counted after');
+  assert.deepEqual(st.O, { on: 4, act: 0, job: 0 }, '4 h silent: stays ON (owner, 4 Dec 2026) — ON minutes keep counting, signal minutes stay 0, no server OFF');
   assert.equal(st.B, undefined); assert.equal(st.F, undefined);
   NOW = Date.parse('2026-11-27T18:35:00Z'); await run(); // 00:05 IST next day
   assert.ok(store.get('stats/d20261128'), 'new IST day → new record');

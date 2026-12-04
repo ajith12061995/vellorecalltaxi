@@ -199,8 +199,9 @@ exports.housekeeping = onSchedule({ schedule: 'every 2 minutes', timeZone: 'Asia
   try { await demandRefresh(now); } catch (e) { logger.error('demand map', { err: String(e) }); }
 });
 
-// Driver watch: ON switch on, phone silent. 30 min → one reminder push; 3 h → OFF by the server (autoOff = updatedAt,
-// so the driver app can tell it apart from an office OFF and goes back ON by itself when opened).
+// Driver watch: ON switch on, phone silent. 30 min → one reminder push; 3 h → the driver STAYS ON, the owner is told
+// (owner, 4 Dec 2026). Only a phone that said it is switching off is set OFF by the server (autoOff = updatedAt, so the
+// driver app can tell it apart from an office OFF and goes back ON by itself when opened).
 // Off switch: config/app.noWatch = true.
 async function watchDrivers(now) {
   const c = await cfg(), res = { paused: [], ready: 0, on: 0 }; if (c.noWatch) return null;
@@ -219,6 +220,10 @@ async function watchDrivers(now) {
       await db.doc(`watch/${d.id}`).set({ pausedAt: FV.serverTimestamp(), gapMin: Math.round(r.gap / 60e3) }, { merge: true });
       if (day[d.id]) day[d.id].off = FV.increment(1);
       paused++; if (!r.off) res.paused.push(drv.name || d.id); res.on--; if (r.push) await watchPush(d, drv, 'pause');
+    } else if (r.silent) {
+      // ON, phone silent for 3 h: the driver stays ON (owner, 4 Dec 2026); the owner is told once per silent spell
+      await db.doc(`watch/${d.id}`).set({ silentAt: FV.serverTimestamp(), gapMin: Math.round(r.gap / 60e3) }, { merge: true });
+      res.paused.push(drv.name || d.id);
     } else if (r.nudge) {
       await db.doc(`watch/${d.id}`).set({ nudgeAt: FV.serverTimestamp(), gapMin: Math.round(r.gap / 60e3) }, { merge: true });
       nudged++; await watchPush(d, drv, 'nudge');
