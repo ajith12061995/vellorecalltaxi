@@ -81,3 +81,15 @@ Applies to the website only. The Play Store apps use native 2-tap login (no reCA
 - Firebase phone-auth SMS text cannot be changed (only its language), so "@velloretaxi.app #123456" cannot be added.
 - WebOTP needs our own OTP: server makes and checks the code (waOtpSend/otpVerify + custom token already exist for WhatsApp),
   SMS through an Indian provider with DLT registration (entity ~₹5,900 one-time, header + template approval; ~₹0.15–0.25 per SMS).
+
+## Bug #3 — ON drivers shown "Paused" after 3 h (owner, 4 Dec 2026)
+- Symptom: driver switched ON, Office later showed "இடைநிறுத்தம் / Paused"; the driver's phone still said Online; the floating pop-out vanished after 2–3 h.
+- Cause: (a) server driver watch switched a driver OFF (autoOff) after 3 h without a phone signal — by design since Nov; (b) the real root: Android (Realme/Oppo/Vivo) kills the driver app in the background when battery/auto-start setup is not done. 4 Dec stats: ஆனந்தன் (setup done) 228/228 min signal; Aravind 4/182, Vimal 16/178, Gunasekaran 44/296 (no setup). After Gunasekaran's setup on 5 Dec: 312/450.
+- Owner rule (4 Dec 19:42): a driver who switches ON stays ON until he switches OFF himself or the office does — hours or days.
+- Fix v165 (deployed 6 Dec 11:38 IST, owner OK 4 Dec 19:52): 3 h silence no longer switches a driver off; owner alert once per silent spell (watch.silentAt); a phone that says it is switching off is still set OFF. Office wording: silent ON driver "ON · signal இல்ல"; "Paused" → "Phone off-ஆல OFF". 34 lines in 3 files; no app, login, money, dispatch or rules change.
+- Tests: functions 95/95 (local + Cloud Shell), e2e 101/101 (runstart flaky only under parallel load, 3/3 alone), CI pass (run 47530486825).
+- Deploy: website = push 776a046 to main; functions:housekeeping only, from Cloud Shell (manual commands; tools/cloudshell-functions.sh not used because its step 3 submits WhatsApp templates). Backup: backup-pre-v165 = fab84fe. Rollback: push fab84fe to main and redeploy functions:housekeeping from it.
+- Known limit: a phone that kills the app still misses rides; the real fix (one-tap battery Allow, wake push) is driver app 1.0.38 after 8 Dec.
+- Version note: the reCAPTCHA race fix (old "v165", commit f511b15) is kept on branch v165-race-fix and will ship as v166+.
+- Found while testing: tests/run_all.sh line 9 has "; do" in the middle of the list, so runfav rungrow rungps runcoupon runpay runlogin2 runlogin3 runwaotp never run from it (they passed when run separately). Not fixed yet.
+- Done = 48 h with no wrong OFF (check 8 Dec 11:40).
