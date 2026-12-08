@@ -93,3 +93,4 @@ Applies to the website only. The Play Store apps use native 2-tap login (no reCA
 - Version note: the reCAPTCHA race fix (old "v165", commit f511b15) is kept on branch v165-race-fix and will ship as v166+.
 - Found while testing: tests/run_all.sh line 9 has "; do" in the middle of the list, so runfav rungrow rungps runcoupon runpay runlogin2 runlogin3 runwaotp never run from it (they passed when run separately). Not fixed yet.
 - Done = 48 h with no wrong OFF (check 8 Dec 11:40).
+- **DONE — checked 8 Dec 2026 12:50 (49 h after deploy), read-only in Office:** no driver has an `autoOff` later than 6 Dec 02:04 (deploy was 6 Dec 11:38), so the server switched nobody OFF; three drivers silent for 15 h, 22 h and 472 h are still ON (the rule held). Errors since deploy: 2, both the known `revGeo` network timeouts (customer app, 6 Dec 13:50). Not checked: the owner alert push (`watch/` is not readable from Office).
