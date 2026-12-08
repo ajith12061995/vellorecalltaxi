@@ -52,7 +52,7 @@
 <script>window.CLOUD_READY=new Promise(function(r){window.__cloud=r;setTimeout(function(){r(null)},20000)});</script>
 <script type="module">import('../vct-cloud.js').catch(function(e){console.error(e);window.__cloud(null)});</script>
 <script>/* auto-update: reload when a newer version of the app is published */
-(function(){var APPV=window.VCT_V='168',BASE=(document.querySelector('link[rel=manifest]')||{}).href||location.href;
+(function(){var APPV=window.VCT_V='169',BASE=(document.querySelector('link[rel=manifest]')||{}).href||location.href;
 function chk(){try{fetch(new URL('../version.json',location.href)+'?t='+Date.now(),{cache:'no-store'}).then(function(r){return r.json()}).then(function(j){
  if(!j||!j.v||j.v===APPV)return;var k='vct_reload_'+j.v;try{if(sessionStorage.getItem(k))return;sessionStorage.setItem(k,'1')}catch(e){}
  location.reload()}).catch(function(){})}catch(e){}}
@@ -674,22 +674,22 @@ a.btn{text-decoration:none}
 <div class="app" id="app"><section class="screen" id="splash"><div class="roofsign"><b>TAXI</b><span>வேலூர் டாக்ஸி</span></div><span class="drvtag">DRIVER</span><div class="road"></div><div class="tag">Vellore Taxi · Driver</div></section></div>
 <div class="toast" id="toast"></div>
 
-<script src="../core/report.js?v=168"></script>
-<script src="../core/geo.js?v=168"></script>
-<script src="../core/fare.js?v=168"></script>
-<script src="../core/meter.js?v=168"></script>
-<script src="../core/appget.js?v=168"></script>
-<script src="../core/pin.js?v=168"></script>
-<script src="../core/clock.js?v=168"></script>
-<script src="../core/map.js?v=168"></script>
-<script src="../core/chat.js?v=168"></script>
-<script src="../core/driverchecks.js?v=168"></script>
-<script src="../core/nav.js?v=168"></script>
-<script src="../core/otp.js?v=168"></script>
-<script src="../core/login2.js?v=168"></script>
-<script src="../core/deskmode.js?v=168"></script>
-<script src="../core/refer.js?v=168"></script>
-<script src="../core/weather.js?v=168"></script>
+<script src="../core/report.js?v=169"></script>
+<script src="../core/geo.js?v=169"></script>
+<script src="../core/fare.js?v=169"></script>
+<script src="../core/meter.js?v=169"></script>
+<script src="../core/appget.js?v=169"></script>
+<script src="../core/pin.js?v=169"></script>
+<script src="../core/clock.js?v=169"></script>
+<script src="../core/map.js?v=169"></script>
+<script src="../core/chat.js?v=169"></script>
+<script src="../core/driverchecks.js?v=169"></script>
+<script src="../core/nav.js?v=169"></script>
+<script src="../core/otp.js?v=169"></script>
+<script src="../core/login2.js?v=169"></script>
+<script src="../core/deskmode.js?v=169"></script>
+<script src="../core/refer.js?v=169"></script>
+<script src="../core/weather.js?v=169"></script>
 <script>
 /* shared with the customer app: icons, places, fares, map engine */
 /* small line icons (one stroke style everywhere; no emoji in the interface) */
@@ -1042,7 +1042,7 @@ function bindNav(){app.querySelectorAll('.nav button').forEach(b=>b.onclick=()=>
 let MYCHK=0;function mineCheck(){if(!CL||J||!MYACT||Date.now()-MYCHK<4000)return;MYCHK=Date.now();const id=MYACT.id;
   F().getDoc(F().doc(CL.db,'bookings',id)).then(s=>{if(J||!s.exists())return;const b={id,...s.data()};
     if(b.driverPhone===CL.phone&&(b.status==='ontrip'||(b.status==='assigned'&&!isFutB(b)))&&!document.querySelector('.modal'))adoptJob(b)}).catch(()=>{})}
-function home(){setTimeout(demandHint,60);setTimeout(mineCheck,1500);
+function home(){setTimeout(demandHint,60);setTimeout(mineCheck,1500);setTimeout(docsInvite,4000);
   NOANIM=!!(document.getElementById('ons')||document.getElementById('offs'));S.tab='home';const d=me(),today=DS.trips.filter(x=>isToday(x.date)),net=today.reduce((a,x)=>a+x.net,0);const low=lowWallet();
   go(shell(`<div class="mapwrap"><canvas class="map" id="map"></canvas>
      <div class="topbar"><button class="chipbtn menub" id="menu" aria-label="Menu">${X('menu',20)}${unread()?'<i class="mdot"></i>':''}</button><button class="tpill" id="tpill"><span class="stdot ${S.online?'on':''}"></span><b>${today.length} ${L('trips','trips')}</b><span>${inr(net)}</span><i>›</i></button><div style="flex:1"></div>
@@ -1585,7 +1585,7 @@ function ensurePush(){if(!CL||!CL.phone||!DME||!S.logged||document.getElementByI
 setInterval(()=>{try{ensurePush()}catch(e){}},30e3);
 let PUSHNOTED='';
 function pushNote(){if(PUSHWHY===PUSHNOTED)return;PUSHNOTED=PUSHWHY;try{localStorage.removeItem('vct_dev')}catch(e){}setTimeout(()=>{if(OVL)ovlPower();else devReport(NATIVE()?'app':'web')},500)}
-function applyMe(d){const pv=DME&&DME.veh;if(REQUNSUB&&pv&&d.veh&&pv!==d.veh){REQUNSUB();REQUNSUB=null;setTimeout(()=>{if(S.online)listenReq()},0)}DME={id:CL.phone,ta:d.name||'Driver',en:d.name||'Driver',plate:d.plate||'',model:d.model||'',veh:d.veh||'auto',rating:RATE||d.rating||5,docs:d.docs||null,blocked:!!d.blocked,upi:d.upi||'',svc:d.svc||null,prio:d.prio||'auto',year:+d.year||+((String(d.model||'').match(/\b(19|20)\d\d\b/)||[''])[0])||0,consent:d.consent||null,onl:!!d.online,fcm:String(d.fcm||''),bonusPaid:String(d.bonusPaid||''),sub:d.sub&&d.sub.until?{plan:String(d.sub.plan||''),price:+d.sub.price||0,from:CL.toMs(d.sub.from)||0,until:CL.toMs(d.sub.until)||0}:null};DS.wallet=+d.wallet||0}
+function applyMe(d){const pv=DME&&DME.veh;if(REQUNSUB&&pv&&d.veh&&pv!==d.veh){REQUNSUB();REQUNSUB=null;setTimeout(()=>{if(S.online)listenReq()},0)}DME={id:CL.phone,ta:d.name||'Driver',en:d.name||'Driver',plate:d.plate||'',model:d.model||'',veh:d.veh||'auto',rating:RATE||d.rating||5,docs:d.docs||null,blocked:!!d.blocked,temp:!!d.temp,upi:d.upi||'',svc:d.svc||null,prio:d.prio||'auto',year:+d.year||+((String(d.model||'').match(/\b(19|20)\d\d\b/)||[''])[0])||0,consent:d.consent||null,onl:!!d.online,fcm:String(d.fcm||''),bonusPaid:String(d.bonusPaid||''),sub:d.sub&&d.sub.until?{plan:String(d.sub.plan||''),price:+d.sub.price||0,from:CL.toMs(d.sub.from)||0,until:CL.toMs(d.sub.until)||0}:null};DS.wallet=+d.wallet||0}
 function watchMe(){UNS.push(F().onSnapshot(F().doc(CL.db,'drivers',CL.phone),s=>{const live=!(s.metadata&&s.metadata.fromCache);
   if(!s.exists()){if(live&&ME_CACHED){ME_CACHED=false;if(S.online)setOnline(false);stopAllD();DME=null;notDriver()}return}
   const before=DS.wallet;applyMe(s.data());setTimeout(ensurePush,3000);
@@ -2238,6 +2238,21 @@ function perfScreen(){
       <li>${L('ரத்து பண்ணாம இருந்தா rating-உம் priority-உம் ஏறும்.','Fewer cancellations raise your rating and priority.')}</li>
       <li>${L('வண்டி சுத்தமா, AC சரியா இருந்தா customer ★5 கொடுப்பாங்க.','A clean car and working AC earn ★5 from customers.')}</li></ul></div>
   </div></section>`,backHome);
+}
+/* Outside driver added by the office without documents (drivers/{phone}.temp, owner 7 Dec 2026): the first ride needs nothing.
+   Afterwards, when he is on the home screen with no ride, invite him to send Aadhaar, driving licence and RC — benefit first
+   (owner's wording), "later" always allowed, shown at most once a day. Documents go to the office on WhatsApp (the office adds
+   them, as for every driver); the office then clears the flag. */
+function docsInvite(){
+  if(!CL||!DME||!DME.temp||J||S.tab!=='home'||document.querySelector('.modal'))return;
+  const day=new Date().toDateString();try{if(localStorage.getItem('vct_docinv')===day)return}catch(e){}
+  const seen=()=>{try{localStorage.setItem('vct_docinv',day)}catch(e){}},ph=String(CFGD.driverHelp||OFFICE_PH).replace(/\D/g,'').slice(-10);
+  const msg='Vellore Taxi driver '+(me().en||'')+' · '+(me().plate||'')+': என் Aadhaar, Driving Licence, RC அனுப்புறேன்';
+  modal(`<h3 style="margin:0 0 8px">${L('Documents சேர்த்தா உங்களுக்கு நிறைய ride கிடைக்கும்!','Add your documents and get more rides!')}</h3>
+    <p class="muted" style="margin:0 0 14px">${L('Aadhaar, Driving Licence, RC — இந்த மூணையும் office-க்கு WhatsApp-ல அனுப்புங்க. சரிபார்த்ததும் Vellore Taxi-ல வர்ற booking-கள் உங்களுக்கு நேரா வரும்.','Send your Aadhaar, driving licence and RC to the office on WhatsApp. Once they are checked, Vellore Taxi bookings come straight to you.')}</p>
+    <a class="btn" id="dinow" target="_blank" rel="noopener" href="https://wa.me/91${ph}?text=${encodeURIComponent(msg)}">${X('chat',18)} ${L('இப்போவே WhatsApp-ல அனுப்புறேன்','Send on WhatsApp now')}</a>
+    <button class="linkbtn" id="dilater" style="display:block;margin:14px auto 0">${L('அப்புறம் பண்றேன்','Later')}</button>`,(m,close)=>{
+    m.querySelector('#dinow').onclick=()=>{seen();setTimeout(close,300)};m.querySelector('#dilater').onclick=()=>{seen();close()}});
 }
 function docsScreen(){
   const D=(DME&&DME.docs)||{},now=Date.now();
