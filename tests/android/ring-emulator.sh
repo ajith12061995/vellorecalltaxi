@@ -68,6 +68,17 @@ assert sorted(w['updateMask']['fieldPaths'])==sorted(['lat','lon','gh','on','onl
 assert abs(f['lat']['doubleValue']-12.972)<0.0006 and f['on']['booleanValue'] is True
 assert w['currentDocument']=={'exists':True} and w['updateTransforms'][0]['fieldPath']=='updatedAt'
 " && ok "the vehicle customers see (cars, ~110 m) moves too while the app is away (1.0.26)" || bad "cars write missing or wrong"
+
+# ---------- A2) phone asleep (owner 9 Dec 2026: "ON until I switch OFF myself — the signal must never stop") ----------
+# Battery "Unrestricted" (setup) = on the Doze whitelist. Screen off, unplugged, forced deep Doze for 100 s: a send at least every 30 s.
+adb shell dumpsys deviceidle whitelist +$PKG >/dev/null 2>&1
+adb shell dumpsys battery unplug >/dev/null 2>&1; adb shell input keyevent KEYCODE_SLEEP; sleep 3
+echo "doze: $(adb shell dumpsys deviceidle force-idle deep | tr -d '\r' | tail -1)"
+d0=$(commits); sleep 100; d1=$(commits); st=$(adb shell dumpsys deviceidle get deep | tr -d '\r')
+echo "wake locks: $(adb shell dumpsys power | grep -c 'vct:duty')"
+[ $((d1-d0)) -ge 3 ] && ok "phone asleep (Doze=$st, screen off, 100 s): the signal kept coming ($((d1-d0)) sends)" || bad "phone asleep (Doze=$st): the signal stopped, only $((d1-d0)) sends in 100 s"
+adb shell dumpsys deviceidle unforce >/dev/null 2>&1; adb shell dumpsys battery reset >/dev/null 2>&1
+adb shell input keyevent KEYCODE_WAKEUP; sleep 2; adb shell wm dismiss-keyguard >/dev/null 2>&1; sleep 3
 GH=$(python3 -c "
 B='0123456789bcdefghjkmnpqrstuvwxyz'
 def gh(lat,lon,p=7):
