@@ -47,6 +47,7 @@ public class VctMessagingService extends MessagingService {
         JSObject o = new JSObject(); for (Map.Entry<String, String> e : d.entrySet()) o.put(e.getKey(), e.getValue());
         if (!RideOverlayPlugin.wake(o)) DutyService.openBg(c);
         DutyService.setOn(c, true);   // make sure the duty service (and the position sender) is running
+        if ("wake".equals(type)) NativeLive.get(c).kick("push");   // 1.0.38: server wake push (signal 4 min old): send the position now
         RideFallback.onPush(c, d);    // 1.0.20: if the page does not ring in a few seconds, the phone rings by itself
     }
 }

@@ -75,7 +75,10 @@ adb shell dumpsys deviceidle whitelist +$PKG >/dev/null 2>&1
 adb shell dumpsys battery unplug >/dev/null 2>&1; adb shell input keyevent KEYCODE_SLEEP; sleep 3
 echo "doze: $(adb shell dumpsys deviceidle force-idle deep | tr -d '\r' | tail -1)"
 d0=$(commits); sleep 100; d1=$(commits); st=$(adb shell dumpsys deviceidle get deep | tr -d '\r')
-echo "wake locks: $(adb shell dumpsys power | grep -c 'vct:duty')"
+wlk=$(adb shell dumpsys power | grep -c 'vct:duty')
+# the emulator never really puts its processor to sleep, so the sends above also pass without the fix; the wake lock is what
+# keeps a real phone awake (1.0.38) — it must be held while ON
+[ "$wlk" -ge 1 ] && ok "ON duty: the phone is kept awake (wake lock vct:duty held)" || bad "ON duty but no wake lock: a real phone falls asleep and the signal stops"
 [ $((d1-d0)) -ge 3 ] && ok "phone asleep (Doze=$st, screen off, 100 s): the signal kept coming ($((d1-d0)) sends)" || bad "phone asleep (Doze=$st): the signal stopped, only $((d1-d0)) sends in 100 s"
 adb shell dumpsys deviceidle unforce >/dev/null 2>&1; adb shell dumpsys battery reset >/dev/null 2>&1
 adb shell input keyevent KEYCODE_WAKEUP; sleep 2; adb shell wm dismiss-keyguard >/dev/null 2>&1; sleep 3

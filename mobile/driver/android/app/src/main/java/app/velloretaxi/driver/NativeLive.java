@@ -52,6 +52,11 @@ final class NativeLive {
     private long sentAt = 0, tokenExp = 0;
     private String idToken;
     private boolean running = false;
+    /* 1.0.38 (owner 9 Dec 2026: "ON until I switch OFF myself — the signal must never stop"): while the driver is ON the
+     * phone's processor is kept awake (partial wake lock), so the 30 s signal goes on when the phone lies still with the
+     * screen off (Doze). Before, the timer simply stopped when the phone fell asleep: ON for 12 h, signal for 4 min. */
+    private android.os.PowerManager.WakeLock wl;
+    static volatile long lastOkAt = 0;
     /* test hook (debug builds only use it): base URLs of the two Google endpoints */
     static String tokenBase = "https://securetoken.googleapis.com", fsBase = "https://firestore.googleapis.com";
     static volatile int sends = 0, fails = 0;
@@ -80,6 +85,10 @@ final class NativeLive {
         running = true;
         if (h == null) { th.start(); h = new Handler(th.getLooper()); }
         try {
+            if (wl == null) { wl = ((android.os.PowerManager) ctx.getSystemService(Context.POWER_SERVICE)).newWakeLock(android.os.PowerManager.PARTIAL_WAKE_LOCK, "vct:duty"); wl.setReferenceCounted(false); }
+            if (!wl.isHeld()) wl.acquire();
+        } catch (Exception e) { Log.w(TAG, "wake lock refused", e); lastErr = "wl:" + e.getClass().getSimpleName(); }
+        try {
             fused = LocationServices.getFusedLocationProviderClient(ctx);
             LocationRequest req = new LocationRequest.Builder(Priority.PRIORITY_HIGH_ACCURACY, 5000).setMinUpdateIntervalMillis(3000).build();
             cb = new LocationCallback() { @Override public void onLocationResult(LocationResult r) { Location l = r.getLastLocation(); if (l != null) onFix(l); } };
@@ -97,10 +106,27 @@ final class NativeLive {
         running = false;
         try { if (fused != null && cb != null) fused.removeLocationUpdates(cb); } catch (Exception e) { /* gone */ }
         if (h != null) { h.removeCallbacks(beat); h.removeCallbacks(poll); }
+        try { if (wl != null && wl.isHeld()) wl.release(); } catch (Exception e) { /* already released */ }
         Log.i(TAG, "stopped");
     }
 
     boolean isRunning() { return running; }
+
+    /** 1.0.38: the alarm (DutyService, about every minute, allowed in Doze) or a server wake push: send now if the 30 s timer fell behind */
+    void kick(String why) {
+        if (!running || h == null) return;
+        h.post(() -> {
+            if (!running) return;
+            try { if (wl != null && !wl.isHeld()) wl.acquire(); } catch (Exception e) { /* keep going */ }
+            long late = System.currentTimeMillis() - sentAt;
+            if (late >= 29000) {
+                Log.i(TAG, "kick " + why + " late=" + late / 1000 + "s");
+                if (last != null) send(last);
+                else try { fused.getLastLocation().addOnSuccessListener(l -> { if (l != null) h.post(() -> onFix(l)); }); } catch (Exception e) { /* no fix yet */ }
+                h.removeCallbacks(beat); h.postDelayed(beat, 30000);
+            }
+        });
+    }
 
     /** standing still with no new fixes: send the last position again so the office still sees a live signal */
     private final Runnable beat = new Runnable() { @Override public void run() {
@@ -266,7 +292,7 @@ final class NativeLive {
                 code = http(fsBase + "/v1/projects/" + proj + "/databases/(default)/documents:commit", "application/json",
                         new JSONObject().put("writes", new JSONArray().put(w)).toString(), tok, null);
             }
-            if (code == 200) { sent = l; sends++; }
+            if (code == 200) { sent = l; sends++; lastOkAt = System.currentTimeMillis(); }
             else { fails++; lastErr = "write:" + code; if (code == 401 || code == 403) { idToken = null; tokenExp = 0; } Log.w(TAG, "write " + code); }
         } catch (Exception e) { fails++; lastErr = "write:" + e.getClass().getSimpleName(); Log.w(TAG, "send failed", e); }
     }

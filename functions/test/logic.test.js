@@ -438,3 +438,22 @@ test('own OTP: 6 digits, salted hash only, 5 minutes, 5 tries', () => {
   assert.equal(L.otpCheck(null, a.code, now).why, 'no-otp');
   assert.equal(L.otpCheck(b.doc, a.code, now).ok, a.code === b.code, 'another code does not open it');
 });
+
+test('wakeDue: who gets the silent wake push and when (owner 9 Dec 2026)', () => {
+  const now = Date.parse('2026-12-08T20:00:00Z'), M = 60e3, T = ms => ({ toMillis: () => ms });
+  const D = { online: true, fcm: 'tok' }, Lv = ago => ({ updatedAt: T(now - ago) });
+  assert.equal(L.wakeDue(D, Lv(3 * M), null, now), null, 'under 4 min: nothing');
+  assert.deepEqual(L.wakeDue(D, Lv(4 * M), null, now), { wake: true, n: 1, gap: 4 * M });
+  assert.equal(L.wakeDue({ ...D, online: false }, Lv(9 * M), null, now), null, 'OFF');
+  assert.equal(L.wakeDue({ ...D, blocked: true }, Lv(9 * M), null, now), null, 'blocked');
+  assert.equal(L.wakeDue({ online: true }, Lv(9 * M), null, now), null, 'no push address');
+  assert.equal(L.wakeDue(D, { ...Lv(9 * M), pwr: 'off' }, null, now), null, 'phone said it was switching off');
+  assert.equal(L.wakeDue(D, { ...Lv(9 * M), busy: true, bk: 'x' }, null, now).wake, true, 'on a ride: woken too');
+  assert.equal(L.wakeDue(D, Lv(20 * M), { wakeAt: T(now - 5 * M), wakeN: 1 }, now), null, '2nd only 6 min after the 1st');
+  assert.equal(L.wakeDue(D, Lv(20 * M), { wakeAt: T(now - 6 * M), wakeN: 1 }, now).n, 2);
+  assert.equal(L.wakeDue(D, Lv(90 * M), { wakeAt: T(now - 29 * M), wakeN: 3 }, now), null);
+  assert.equal(L.wakeDue(D, Lv(900 * M), { wakeAt: T(now - 59 * M), wakeN: 9 }, now), null, 'long silence: hourly');
+  assert.equal(L.wakeDue(D, Lv(900 * M), { wakeAt: T(now - 60 * M), wakeN: 9 }, now).n, 10);
+  assert.equal(L.wakeDue(D, Lv(5 * M), { wakeAt: T(now - 30 * M), wakeN: 4 }, now).n, 1, 'signal came after the last wake → new spell');
+  assert.equal(L.wakeDue(D, null, null, now), null, 'never sent anything and no driver timestamp');
+});

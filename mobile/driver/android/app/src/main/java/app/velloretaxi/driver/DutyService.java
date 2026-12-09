@@ -121,6 +121,8 @@ public class DutyService extends Service {
         if (intent == null && !appVisible) reopen(500);
         main.removeCallbacks(heal); main.post(heal);
         NativeLive.get(this).start();   // position from the phone itself while the app is not on screen (1.0.17)
+        if (ACT_BEAT.equals(a)) NativeLive.get(this).kick("alarm");
+        beatAlarm(true);                // 1.0.38: a second clock that Android honours in Doze, in case the 30 s timer is frozen
         return START_STICKY;
     }
 
@@ -145,7 +147,25 @@ public class DutyService extends Service {
         super.onDestroy();
     }
 
+    /* 1.0.38: an alarm about every minute while ON (setAndAllowWhileIdle: Android lets it through in Doze, more rarely
+     * there). It restarts this service if the system stopped it and sends the signal if the timer fell behind. */
+    static final String ACT_BEAT = "app.velloretaxi.driver.DUTY_BEAT";
+    private void beatAlarm(boolean on) {
+        try {
+            android.app.AlarmManager am = (android.app.AlarmManager) getSystemService(ALARM_SERVICE);
+            Intent i = new Intent(this, DutyService.class).setAction(ACT_BEAT);
+            int fl = PendingIntent.FLAG_UPDATE_CURRENT | (Build.VERSION.SDK_INT >= 23 ? PendingIntent.FLAG_IMMUTABLE : 0);
+            PendingIntent pi = Build.VERSION.SDK_INT >= 26 ? PendingIntent.getForegroundService(this, 7, i, fl) : PendingIntent.getService(this, 7, i, fl);
+            am.cancel(pi);
+            if (!on) return;
+            long at = android.os.SystemClock.elapsedRealtime() + 60000;
+            if (Build.VERSION.SDK_INT >= 23) am.setAndAllowWhileIdle(android.app.AlarmManager.ELAPSED_REALTIME_WAKEUP, at, pi);
+            else am.set(android.app.AlarmManager.ELAPSED_REALTIME_WAKEUP, at, pi);
+        } catch (Exception e) { Log.w(TAG, "beat alarm", e); }
+    }
+
     private void stopAll() {
+        beatAlarm(false);
         NativeLive.get(this).stop();
         main.removeCallbacks(heal);
         removeBubble();
