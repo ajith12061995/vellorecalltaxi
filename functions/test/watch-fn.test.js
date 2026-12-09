@@ -23,9 +23,9 @@ const db = { doc: docRef, collection: coll,
   runTransaction: async fn => { const q = []; const r = await fn({ get: x => x.get(), update: (x, d) => q.push(() => x.update(d)), set: (x, d) => q.push(() => x.set(d)) }); for (const f of q) await f(); return r; },
   getAll: async (...r) => r.map(x => snap(x.path)), recursiveDelete: async () => {},
   batch: () => { const ops = []; return { update: (r, d) => ops.push([r, d]), commit: async () => { for (const [r, d] of ops) await r.update(d); } }; } };
-let sent = [], failToken = '';
+let sent = [], wakes = [], failToken = '';   // wakes: the silent {type:'wake'} data pushes (9 Dec 2026), kept apart from the visible ones
 const mocks = {
-  'firebase-admin': { initializeApp() {}, firestore: () => db, messaging: () => ({ send: async m => { if (m.token === failToken) { const e = new Error('x'); e.code = 'messaging/registration-token-not-registered'; throw e; } sent.push(m); } }), auth: () => ({}) },
+  'firebase-admin': { initializeApp() {}, firestore: () => db, messaging: () => ({ send: async m => { if (m.token === failToken) { const e = new Error('x'); e.code = 'messaging/registration-token-not-registered'; throw e; } (m.data && m.data.type === 'wake' ? wakes : sent).push(m); } }), auth: () => ({}) },
   'firebase-admin/firestore': { FieldValue: { serverTimestamp: TS, increment: n => ({ __inc: n }), delete: () => null } },
   'firebase-functions/v2/firestore': { onDocumentUpdated: (o, h) => h, onDocumentCreated: (o, h) => h, onDocumentWritten: (o, h) => h },
   'firebase-functions/v2/scheduler': { onSchedule: (o, h) => h },
@@ -37,7 +37,7 @@ const load0 = Module._load; Module._load = function (req, ...rest) { return mock
 const F = require('../index.js'); Module._load = load0;
 const realNow = Date.now; const run = async () => { Date.now = () => NOW; try { await F.housekeeping(); } finally { Date.now = realNow; } };
 const drv = (ph, ago, extra) => { store.set('drivers/' + ph, { name: ph, veh: 'mini', online: true, fcm: 'tok' + ph, updatedAt: T(NOW - 99 * 3600e3), ...extra }); store.set('live/' + ph, { online: ago < 10 * 60e3, updatedAt: T(NOW - ago) }); };
-const reset = () => { store.clear(); sent = []; failToken = ''; store.set('config/app', {}); };
+const reset = () => { store.clear(); sent = []; wakes = []; failToken = ''; store.set('config/app', {}); };
 
 test('ready driver untouched; 30 min silent → one reminder; not again in the same spell', async () => {
   reset(); drv('A', 2 * 60e3); drv('B', 35 * 60e3);
@@ -137,4 +137,29 @@ test('old app silent 10 min before pickup: not moved (its silence is not trusted
   store.set('bookings/r4', { status: 'assigned', kind: 'ride', driverPhone: 'N', assignedAt: T(NOW - 12 * 60e3), when: NOW - 12 * 60e3 });
   await run(); assert.equal(store.get('bookings/r4').status, 'assigned');
   store.set('config/app', {}); await run(); assert.equal(store.get('bookings/r4').status, 'searching'); assert.equal(store.get('bookings/r4').reassigned.why, 'nosignal');
+});
+
+test('wake push (owner 9 Dec 2026, signal must not stop): silent data push after 4 min, spaced 6/15/30/60 min, day and night, restarts on a new signal', async () => {
+  reset(); NOW = Date.parse('2026-12-08T20:00:00Z');   // 01:30 IST — night
+  drv('A', 2 * 60e3); drv('W', 5 * 60e3); drv('J', 6 * 60e3, {}); store.set('live/J', { ...store.get('live/J'), busy: true, bk: 'b1' });
+  drv('X', 9 * 60e3, { blocked: true }); drv('N', 9 * 60e3, { fcm: '' }); drv('P', 9 * 60e3); store.set('live/P', { ...store.get('live/P'), pwr: 'off' });
+  await run();
+  assert.deepEqual(wakes.map(m => m.token).sort(), ['tokJ', 'tokW'], 'silent 4+ min → woken (also on a job); fresh / blocked / no token / phone off: not');
+  const m = wakes.find(x => x.token === 'tokW');
+  assert.deepEqual(m.data, { type: 'wake', why: 'signal' }); assert.equal(m.android.priority, 'high'); assert.equal(m.notification, undefined, 'nothing shown, no sound'); assert.equal(m.android.notification, undefined);
+  assert.equal(sent.length, 0, 'night: still no visible reminder');
+  assert.equal(store.get('drivers/W').online, true); assert.equal(store.get('watch/W').wakeN, 1);
+  // same silent spell: not every 2 minutes
+  wakes = []; NOW += 2 * 60e3; await run(); NOW += 2 * 60e3; await run(); assert.equal(wakes.filter(x => x.token === 'tokW').length, 0, 'within 6 min: no second wake');
+  NOW += 3 * 60e3; await run(); assert.equal(wakes.filter(x => x.token === 'tokW').length, 1, 'after 6 min: second wake'); assert.equal(store.get('watch/W').wakeN, 2);
+  wakes = []; NOW += 10 * 60e3; await run(); assert.equal(wakes.filter(x => x.token === 'tokW').length, 0, 'third only after 15 min');
+  NOW += 6 * 60e3; await run(); assert.equal(wakes.filter(x => x.token === 'tokW').length, 1); assert.equal(store.get('watch/W').wakeN, 3);
+  // the phone answers → count starts again on the next silence
+  wakes = []; store.set('live/W', { online: true, updatedAt: T(NOW) }); NOW += 2 * 60e3; await run(); assert.equal(wakes.filter(x => x.token === 'tokW').length, 0, 'signal is back: no wake');
+  NOW += 3 * 60e3; await run(); assert.equal(wakes.filter(x => x.token === 'tokW').length, 1, 'silent again → woken at once'); assert.equal(store.get('watch/W').wakeN, 1);
+  assert.equal(store.get('drivers/W').online, true, 'never switched off by a wake');
+});
+test('wake push: a dead push address is removed; the driver stays ON', async () => {
+  reset(); drv('D', 5 * 60e3); failToken = 'tokD';
+  await run(); assert.equal(wakes.length, 0); assert.equal(store.get('drivers/D').fcm, undefined); assert.equal(store.get('drivers/D').online, true);
 });

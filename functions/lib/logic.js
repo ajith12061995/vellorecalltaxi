@@ -275,6 +275,22 @@ function driverWatch(drv, live, w, now) {
   if (gap >= WATCH.nudge && day && !(w && ms(w.nudgeAt) > at)) return { nudge: true, gap };
   return null;
 }
+// Wake push (owner, 9 Dec 2026: "ON until I switch OFF myself — the signal must never stop").
+// A driver who is ON, whose phone did not say "switching off", and whose last signal is 4 min old or more gets a silent
+// high-priority data push {type:'wake'}: the driver app (1.0.17+) starts its duty service again and sends the position.
+// No sound, nothing on screen, day and night, also during a ride. Spaced out inside one silent spell so a phone that is
+// really unreachable is not pushed all day: at once, then 6, 15, 30 and every 60 min; a new signal starts the count again.
+const WAKE = { gap: 4 * MIN, steps: [0, 6 * MIN, 15 * MIN, 30 * MIN, 60 * MIN] };
+function wakeDue(drv, live, w, now) {
+  if (!drv || drv.online !== true || drv.blocked || !drv.fcm) return null;
+  if (live && live.pwr === 'off') return null;
+  const ms = x => (x && x.toMillis ? x.toMillis() : 0);
+  const at = ms(live && live.updatedAt) || ms(drv.updatedAt); if (!at) return null;
+  const gap = now - at; if (gap < WAKE.gap) return null;
+  const last = ms(w && w.wakeAt), n = last > at ? (+w.wakeN || 0) : 0;
+  if (n > 0 && now - last < WAKE.steps[Math.min(n, WAKE.steps.length - 1)]) return null;
+  return { wake: true, n: n + 1, gap };
+}
 const watchMsg = (kind, lang) => {
   const ta = lang !== 'en';
   return kind === 'pause'
@@ -535,4 +551,4 @@ function otpCheck(doc, code, now) {
   const tries = (+doc.tries || 0) + 1;
   return tries >= OTP_TRIES ? { ok: false, why: 'too-many', gone: true } : { ok: false, why: 'wrong', left: OTP_TRIES - tries, tries };
 }
-module.exports = { OTP_TTL, OTP_TRIES, otpHash, otpNew, otpCheck, OTP_MAX, loginDecide, UTR_RE, istDate, walletOpDecide, COUPON_RE, couponDecide, peakPct, meterCheck, REF_MAX, refAmt, referDecide, discTake, stFare, stFareOf, ST_R, takenNow, REPUSH, repushNow, REASSIGN, reassignCheck, SUBDUR, subActive, subPrice, buySubDecide, splitDriverTokens, ridePushData, placeName, BANDS, bandOf, demandMap, statDay, scoreSample, ownerAlerts, WATCH, istHour, driverWatch, watchMsg, inclKm, enquiryFlood, OUTCAT, outCat, catBata, AHRS, AXH, aHours, planHours, hrsTable, AUTO_GOVT, AREA, autoFare, outsideArea, rentCheck, outCheck, tariffs, rentPrice, istStamp, commissionFor, settle, housekeeping, fareLooksWrong, liveStale, custPush, fareCheck, bookingLimit, nightPct, withNight, crowKm, LIMIT_OPEN, LIMIT_HOUR };
+module.exports = { wakeDue, WAKE, OTP_TTL, OTP_TRIES, otpHash, otpNew, otpCheck, OTP_MAX, loginDecide, UTR_RE, istDate, walletOpDecide, COUPON_RE, couponDecide, peakPct, meterCheck, REF_MAX, refAmt, referDecide, discTake, stFare, stFareOf, ST_R, takenNow, REPUSH, repushNow, REASSIGN, reassignCheck, SUBDUR, subActive, subPrice, buySubDecide, splitDriverTokens, ridePushData, placeName, BANDS, bandOf, demandMap, statDay, scoreSample, ownerAlerts, WATCH, istHour, driverWatch, watchMsg, inclKm, enquiryFlood, OUTCAT, outCat, catBata, AHRS, AXH, aHours, planHours, hrsTable, AUTO_GOVT, AREA, autoFare, outsideArea, rentCheck, outCheck, tariffs, rentPrice, istStamp, commissionFor, settle, housekeeping, fareLooksWrong, liveStale, custPush, fareCheck, bookingLimit, nightPct, withNight, crowKm, LIMIT_OPEN, LIMIT_HOUR };

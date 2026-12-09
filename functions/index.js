@@ -208,12 +208,14 @@ async function watchDrivers(now) {
   const ds = await db.collection('drivers').where('online', '==', true).get(); if (ds.empty) return res;
   const refs = ds.docs.map(d => [db.doc(`live/${d.id}`), db.doc(`watch/${d.id}`)]).flat();
   const got = await db.getAll(...refs), by = Object.fromEntries(got.map(g => [g.ref.path, g.exists ? g.data() : null]));
-  let paused = 0, nudged = 0; const day = {};
+  let paused = 0, nudged = 0, woke = 0; const day = {};
   for (const d of ds.docs) {
     const drv = d.data(), lv = by[`live/${d.id}`];
     const smp = L.scoreSample(drv, lv, now, 2);
     if (smp) day[d.id] = { on: FV.increment(smp.on), act: FV.increment(smp.act), job: FV.increment(smp.job) };
     if (!drv.blocked) { res.on++; if (lv && lv.updatedAt && now - lv.updatedAt.toMillis() <= 3 * 60e3 && !lv.busy && !lv.bk) res.ready++; }
+    const wk = L.wakeDue(drv, lv, by[`watch/${d.id}`], now);
+    if (wk) { woke++; await db.doc(`watch/${d.id}`).set({ wakeAt: FV.serverTimestamp(), wakeN: wk.n }, { merge: true }); await wakePush(d, drv); }
     const r = L.driverWatch(drv, lv, by[`watch/${d.id}`], now); if (!r) continue;
     if (r.pause) {
       await d.ref.update({ online: false, autoOff: FV.serverTimestamp(), updatedAt: FV.serverTimestamp() });
@@ -230,7 +232,7 @@ async function watchDrivers(now) {
     }
   }
   if (Object.keys(day).length) await db.doc(`stats/${L.statDay(now)}`).set(day, { merge: true });
-  if (paused || nudged) logger.info('driver watch', { paused, nudged });
+  if (paused || nudged || woke) logger.info('driver watch', { paused, nudged, woke });
   return res;
 }
 
@@ -301,6 +303,15 @@ async function ownerAlerts(now, open, w) {
     }
   }
   logger.info('owner alerts', { sent: out.map(a => a.kind), owners: toks.length });
+}
+// silent wake push: data only, high priority, short life (a late wake is useless) — see L.wakeDue
+async function wakePush(d, drv) {
+  try {
+    await admin.messaging().send({ token: drv.fcm, data: { type: 'wake', why: 'signal' }, android: { priority: 'high', ttl: 120000 } });
+  } catch (e) {
+    if (/registration-token-not-registered|invalid-registration-token/.test(e.code || e.message || '')) await d.ref.update({ fcm: FV.delete() }).catch(() => {});
+    logger.warn('wake push failed', { driver: d.id, code: e.code || String(e) });
+  }
 }
 async function watchPush(d, drv, kind) {
   if (!drv.fcm) return;
